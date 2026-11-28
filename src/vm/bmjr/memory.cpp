@@ -494,7 +494,7 @@ void MEMORY::draw_screen()
 			}
 			gaddr += 32 * 7;
 		}
-	} else if((screen_mode & 0xc0) == 0xc0) {	// graphics only
+	} else {	// graphics only
 		scrntype_t fore = palette_pc[screen_reversed ? 0 : 7];
 		scrntype_t back = palette_pc[screen_reversed ? 7 : 0];
 		int taddr = 0x100;
@@ -526,14 +526,6 @@ void MEMORY::draw_screen()
 				gaddr++;
 			}
 			gaddr += 32 * 7;
-		}
-	} else {	// 0x80: no visible output
-		scrntype_t back = palette_pc[screen_reversed ? 7 : 0];
-		for(int y = 0; y < SCREEN_HEIGHT; y++) {
-			scrntype_t* dest = emu->get_screen_buffer(y);
-			for(int x = 0; x < SCREEN_WIDTH; x++) {
-				dest[x] = back;
-			}
 		}
 	}
 }
