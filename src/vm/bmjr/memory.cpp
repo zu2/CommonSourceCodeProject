@@ -389,7 +389,7 @@ void MEMORY::update_bank()
 	if(memory_bank & 2) {
 		SET_BANK(0xe000, 0xefff, ram + 0xe000, ram + 0xe000);
 	} else {
-		SET_BANK(0xe000, 0xe7ff, wdmy, printer);
+		SET_BANK(0xe000, 0xe7ff, ram + 0xe000, printer);
 		SET_BANK(0xe800, 0xefff, wdmy, rdmy);	// memory mapped i/o
 	}
 	if(memory_bank & 4) {
