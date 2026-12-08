@@ -159,7 +159,6 @@ static void i386_load_segment_descriptor(i386_state *cpustate, int segment )
 		{
 			cpustate->sreg[segment].base = cpustate->sreg[segment].selector << 4;
 			cpustate->sreg[segment].limit = 0xffff;
-//			cpustate->sreg[segment].flags = (segment == CS) ? 0x00fb : 0x00f3;
 			cpustate->sreg[segment].flags = 0x00f3;
 			cpustate->sreg[segment].d = 0;
 			cpustate->sreg[segment].valid = true;
@@ -273,39 +272,15 @@ static void sib_byte(i386_state *cpustate, UINT8 mod, UINT32* out_ea, UINT8* out
 	i = (sib >> 3) & 0x7;
 	base = sib & 0x7;
 
-	switch( base )
-	{
-		case 0: ea = REG32(EAX); segment = DS; break;
-		case 1: ea = REG32(ECX); segment = DS; break;
-		case 2: ea = REG32(EDX); segment = DS; break;
-		case 3: ea = REG32(EBX); segment = DS; break;
-		case 4: ea = REG32(ESP); segment = SS; break;
-		case 5:
-			if( mod == 0 ) {
-				ea = FETCH32(cpustate);
-				segment = DS;
-			} else if( mod == 1 ) {
-				ea = REG32(EBP);
-				segment = SS;
-			} else if( mod == 2 ) {
-				ea = REG32(EBP);
-				segment = SS;
-			}
-			break;
-		case 6: ea = REG32(ESI); segment = DS; break;
-		case 7: ea = REG32(EDI); segment = DS; break;
+	if( base == EBP && mod == 0 ) {
+		ea = FETCH32(cpustate);
+		segment = DS;
+	} else {
+		ea = REG32(base);
+		segment = (base == ESP || base == EBP) ? SS : DS;
 	}
-	switch( i )
-	{
-		case 0: ea += REG32(EAX) * (1 << scale); break;
-		case 1: ea += REG32(ECX) * (1 << scale); break;
-		case 2: ea += REG32(EDX) * (1 << scale); break;
-		case 3: ea += REG32(EBX) * (1 << scale); break;
-		case 4: break;
-		case 5: ea += REG32(EBP) * (1 << scale); break;
-		case 6: ea += REG32(ESI) * (1 << scale); break;
-		case 7: ea += REG32(EDI) * (1 << scale); break;
-	}
+	if( i != ESP )
+		ea += REG32(i) << scale;
 	*out_ea = ea;
 	*out_segment = segment;
 }
@@ -325,23 +300,14 @@ static void modrm_to_EA(i386_state *cpustate, UINT8 mod_rm, UINT32* out_ea, UINT
 
 
 	if( cpustate->address_size ) {
-		switch( rm )
-		{
-			default:
-			case 0: ea = REG32(EAX); segment = DS; break;
-			case 1: ea = REG32(ECX); segment = DS; break;
-			case 2: ea = REG32(EDX); segment = DS; break;
-			case 3: ea = REG32(EBX); segment = DS; break;
-			case 4: sib_byte(cpustate, mod, &ea, &segment ); break;
-			case 5:
-				if( mod == 0 ) {
-					ea = FETCH32(cpustate); segment = DS;
-				} else {
-					ea = REG32(EBP); segment = SS;
-				}
-				break;
-			case 6: ea = REG32(ESI); segment = DS; break;
-			case 7: ea = REG32(EDI); segment = DS; break;
+		if( rm == ESP )
+			sib_byte(cpustate, mod, &ea, &segment);
+		else if( rm == EBP && mod == 0 ) {
+			ea = FETCH32(cpustate);
+			segment = DS;
+		} else {
+			ea = REG32(rm);
+			segment = (rm == EBP) ? SS : DS;
 		}
 		if( mod == 1 ) {
 			disp8 = FETCH(cpustate);
@@ -463,16 +429,27 @@ static int i386_limit_check(i386_state *cpustate, int seg, UINT32 offset, int si
 	{
 		if((cpustate->sreg[seg].flags & 0x0018) == 0x0010 && cpustate->sreg[seg].flags & 0x0004) // if expand-down data segment
 		{
-			// compare if greater then 0xffffffff when we're passed the access size
-			if((offset <= cpustate->sreg[seg].limit) || ((cpustate->sreg[seg].d)?0:((offset + size - 1) > 0xffff)))
+			if(offset <= m_sreg[seg].limit)
 			{
 				logerror("Limit check at 0x%08x failed. Segment %04x, limit %08x, offset %08x (expand-down)\n",cpustate->pc,cpustate->sreg[seg].selector,cpustate->sreg[seg].limit,offset);
 				return 1;
 			}
+			else
+			{
+				// Include every byte of the access without wrapping a 32-bit offset.
+				const UINT64 last = (UINT64)(offset) + size - 1;
+				const UINT32 upper_limit = cpustate->sreg[seg].d ? 0xffffffffU : 0xffffU;
+				if(last > upper_limit)
+				{
+					logerror("Limit check at 0x%08x failed. Segment %04x, limit %08x, offset %08x (expand-down)\n",cpustate->pc,cpustate->sreg[seg].selector,cpustate->sreg[seg].limit,offset);
+					return 1;
+				}
+			}
 		}
 		else
 		{
-			if((offset + size - 1) > cpustate->sreg[seg].limit)
+			const UINT64 last = (UINT64)(offset) + size - 1;
+			if(last > cpustate->sreg[seg].limit)
 			{
 				logerror("Limit check at 0x%08x failed. Segment %04x, limit %08x, offset %08x\n",cpustate->pc,cpustate->sreg[seg].selector,cpustate->sreg[seg].limit,offset);
 				return 1;
@@ -1032,7 +1009,7 @@ static void i386_trap_with_error(i386_state *cpustate, int irq, int irq_gate, in
 				PUSH16(cpustate,error);
 		}
 	}
-	catch(UINT64 e)
+	catch(UINT64)
 	{
 		trap_level++;
 		if(trap_level == 1)
@@ -2236,9 +2213,9 @@ static void i386_protected_mode_retf(i386_state* cpustate, UINT8 count, UINT8 op
 		desc.selector = newSS;
 		i386_load_protected_mode_segment(cpustate,&desc,NULL);
 		DPL = (desc.flags >> 5) & 0x03;  // descriptor privilege level
-		if((newSS & ~0x07) == 0)
+		if((newSS & ~0x03) == 0)
 		{
-			logerror("RETF: SS segment is null.\n");
+			logerror("RETF: GDT segment is null.\n");
 			FAULT(FAULT_GP,0)
 		}
 		if(newSS & 0x04)
@@ -2855,7 +2832,11 @@ static void I386OP(decode_four_byte38f3)(i386_state *cpustate);
 #include "i386op16.c"
 #include "i386op32.c"
 #include "i486ops.c"
+#ifdef SUPPORT_FPU_SOFTFLOAT3
+#include "x87ops3.c"
+#else
 #include "x87ops.c"
+#endif
 #include "pentops.c"
 #include "i386ops.h"
 
@@ -3229,6 +3210,7 @@ static void zero_state(i386_state *cpustate)
 	cpustate->cpuid_id1 = 0;
 	cpustate->cpuid_id2 = 0;
 	cpustate->cpu_version = 0;
+	cpustate->brand_id = 0; // Pentium III model 8 onward
 	cpustate->feature_flags = 0;
 	cpustate->tsc = 0;
 	cpustate->perfctr[0] = cpustate->perfctr[1] = 0;
@@ -3375,14 +3357,17 @@ static void enter_smm(i386_state *cpustate)
 	cpustate->sreg[DS].limit = cpustate->sreg[ES].limit = cpustate->sreg[FS].limit = cpustate->sreg[GS].limit = cpustate->sreg[SS].limit = 0xffffffff;
 	cpustate->sreg[DS].flags = cpustate->sreg[ES].flags = cpustate->sreg[FS].flags = cpustate->sreg[GS].flags = cpustate->sreg[SS].flags = 0x8093;
 	cpustate->sreg[DS].valid = cpustate->sreg[ES].valid = cpustate->sreg[FS].valid = cpustate->sreg[GS].valid = cpustate->sreg[SS].valid = true;
-	cpustate->sreg[CS].selector = 0x3000; // pentium only, ppro sel = smbase >> 4
+	cpustate->sreg[DS].d = cpustate->sreg[ES].d = cpustate->sreg[FS].d = cpustate->sreg[GS].d = cpustate->sreg[SS].d = 0;
+	cpustate->sreg[CS].selector = (cpustate->cpu_version >= 6) ? cpustate->smbase >> 4 : 0x3000; // k6 reports family 6 but may also force 0x3000
 	cpustate->sreg[CS].base = cpustate->smbase;
 	cpustate->sreg[CS].limit = 0xffffffff;
 	cpustate->sreg[CS].flags = 0x8093;
 	cpustate->sreg[CS].valid = true;
+	cpustate->sreg[CS].d = 0;
 	cpustate->cr[4] = 0;
 	cpustate->dr[7] = 0x400;
 	cpustate->eip = 0x8000;
+	cpustate->CPL = 0;
 
 	cpustate->nmi_masked = true;
 	CHANGE_PC(cpustate,cpustate->eip);
@@ -3448,15 +3433,13 @@ static void leave_smm(i386_state *cpustate)
 	cpustate->cr[3] = READ32(cpustate, smram_state + SMRAM_CR3);
 	cpustate->cr[0] = READ32(cpustate, smram_state + SMRAM_CR0);
 
-	cpustate->CPL = (cpustate->sreg[SS].flags >> 13) & 3; // cpl == dpl of ss
+	cpustate->CPL = (cpustate->sreg[SS].flags >> 5) & 3; // cpl == dpl of ss
 
 	for (int i = 0; i <= GS; i++)
 	{
+		cpustate->sreg[i].d = (cpustate->sreg[i].flags & 0x4000) ? 1 : 0;
 		if (PROTECTED_MODE && !V8086_MODE)
-		{
 			cpustate->sreg[i].valid = cpustate->sreg[i].selector ? true : false;
-			cpustate->sreg[i].d = (cpustate->sreg[i].flags & 0x4000) ? 1 : 0;
-		}
 		else
 			cpustate->sreg[i].valid = true;
 	}
@@ -3587,7 +3570,14 @@ static CPU_EXECUTE( i386 )
 				{
 					UINT32 phys_addr = 0;
 					UINT32 error;
-					phys_addr = (cpustate->cr[0] & CR0_PG) ? translate_address(cpustate->CPL, TR_FETCH, &cpustate->dr[i], &error) : cpustate->dr[i];
+					if(cpustate->cr[0] & CR0_PG)
+					{
+						phys_addr = translate_address(cpustate->CPL, TR_FETCH, &cpustate->dr[i], &error);
+					}
+					else
+					{
+						phys_addr = cpustate->dr[i];
+					}
 					if(breakpoint_length != 0) // Not one byte in length? logerror it, I have no idea how this works on real processors.
 					{
 						logerror("i386: Breakpoint length not 1 byte on an instruction breakpoint\n");
@@ -3716,7 +3706,7 @@ static CPU_TRANSLATE( i386 )
 	i386_state *cpustate = (i386_state *)cpudevice;
 	int ret = TRUE;
 	if(space == AS_PROGRAM)
-		ret = i386_translate_address(cpustate, intention, false, address, NULL);
+		ret = i386_translate_address(cpustate, intention, true, address, NULL);
 	*address &= cpustate->a20_mask;
 	return ret;
 }
@@ -4118,8 +4108,23 @@ static CPU_RESET( pentium2 )
 	cpustate->cpuid_max_input_value_eax = 0x02;
 	cpustate->cpu_version = REG32(EDX);
 
-	// [ 0:0] FPU on chip
-	cpustate->feature_flags = 0x008081bf;       // TODO: enable relevant flags here
+	// [ 0: 0] FPU on chip
+	// [ 1: 1] VME Virtual 8086 Mode Enhancements
+	// [ 2: 2] DE Debugging Extensions
+	// [ 3: 3] PSE Page Size Extension
+	// [ 4: 4] TSC Time Stamp Counter
+	// [ 5: 5] MSR Model Specific Registers
+	// [ 6: 6] PAE Physical Address Extension
+	// [ 7: 7] MCE Machine Check Exception
+	// [ 8: 8] CMPXCHG8B opcode supported
+	// [11:11] SEP SYSENTER and SYSEXIT opcodes
+	// [12:12] MTRR Memory type range register
+	// [13:13] PGE Page Global Enable
+	// [14:14] MCA Machine Check Architecture
+	// [15:15] CMOV Conditional Move instructions
+	// [23:23] MMX instructions
+	//cpustate->feature_flags = 0x0080f9ff;
+	cpustate->feature_flags = 0x008081bf;  // TODO: enable missing flags
 
 	CHANGE_PC(cpustate,cpustate->eip);
 }
@@ -4191,6 +4196,7 @@ static CPU_RESET( pentium3 )
 	// [15:15] CMOV and FCMOV
 	// [18:18] PSN (Processor Serial Number, P3 only)
 	cpustate->feature_flags = 0x0004a111;       // TODO: enable relevant flags here
+	cpustate->brand_id = 0x02;
 
 	CHANGE_PC(cpustate,cpustate->eip);
 }
@@ -4262,6 +4268,7 @@ static CPU_RESET( pentium4 )
 	// [ 8:8] CMPXCHG8B instruction
 	// [15:15] CMOV and FCMOV
 	cpustate->feature_flags = 0x00008101;       // TODO: enable relevant flags here
+	cpustate->brand_id = 0x08;
 
 	CHANGE_PC(cpustate,cpustate->eip);
 }

@@ -17,7 +17,7 @@ static void PREFIX186(_pusha)(i8086_state *cpustate)    /* Opcode 0x60 */
 	unsigned tmp=cpustate->regs.w[SP];
 
 #ifdef I80286
-	if(PM) i80286_check_permission(cpustate, SS, cpustate->regs.w[SP]-16, 16, I80286_WRITE);
+	if(PM) i80286_check_permission(cpustate, SS, (UINT16)(cpustate->regs.w[SP]-16), 16, I80286_WRITE);
 #endif
 	ICOUNT -= timing.pusha;
 	PUSH(cpustate->regs.w[AX]);
@@ -166,20 +166,21 @@ static void PREFIX186(_enter)(i8086_state *cpustate)    /* Opcode 0xc8 */
 {
 	unsigned nb = FETCH;
 	unsigned i,level;
-	UINT16 fp;
 
 	nb += FETCH << 8;
 #ifdef I80286
 	level = FETCH & 0x1f;
-	if(PM) i80286_check_permission(cpustate, SS, cpustate->regs.w[SP]-2-(level*2), 2+(level*2), I80286_WRITE);
+	if(PM) i80286_check_permission(cpustate, SS, (UINT16)(cpustate->regs.w[SP]-2-(level*2)), 2+(level*2), I80286_WRITE);
 #else
 	level = FETCH;
 #endif
 	ICOUNT -= (level == 0) ? timing.enter0 : (level == 1) ? timing.enter1 : timing.enter_base + level * timing.enter_count;
 	PUSH(cpustate->regs.w[BP]);
-	fp = cpustate->regs.w[SP];
-	for (i=1;i<level;i++)
-		PUSH(GetMemW(SS,cpustate->regs.w[BP]-i*2));
+	UINT16 fp = cpustate->regs.w[SP];
+	for (i=1;i<level;i++) {
+		cpustate->regs.w[BP] -= 2;
+		PUSH(GetMemW(SS,cpustate->regs.w[BP]));
+	}
 	if (level) PUSH(fp);
 	cpustate->regs.w[BP] = fp;
 	cpustate->regs.w[SP] -= nb;

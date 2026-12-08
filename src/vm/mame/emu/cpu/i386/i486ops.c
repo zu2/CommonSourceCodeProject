@@ -27,6 +27,7 @@ static void I486OP(cpuid)(i386_state *cpustate)             // Opcode 0x0F A2
 			case 1:
 			{
 				REG32(EAX) = cpustate->cpu_version;
+				REG32(EBX) = cpustate->brand_id;
 				REG32(EDX) = cpustate->feature_flags;
 				CYCLES(cpustate,CYCLES_CPUID_EAX1);
 				break;
@@ -52,6 +53,7 @@ static void PENTIUM3OP(cpuid)(i386_state *cpustate)         // Opcode 0x0F A2
 		case 1:
 		{
 			REG32(EAX) = cpustate->cpu_version;
+			REG32(EBX) = cpustate->brand_id;
 			REG32(EDX) = cpustate->feature_flags;
 			CYCLES(cpustate,CYCLES_CPUID_EAX1);
 			break;
@@ -61,7 +63,7 @@ static void PENTIUM3OP(cpuid)(i386_state *cpustate)         // Opcode 0x0F A2
 		{
 			// TODO: lower part of 96 bits s/n for Pentium III processors only (ditched in 4)
 			// (upper 32-bits part is in EAX=1 EAX return)
-			// NB: if this is triggered from an Arcade system then there's a very good chance
+			// NOTE: if this is triggered from an Arcade system then there's a very good chance
 			// that is trying to tie the serial as a form of copy protection cfr. gamecstl
 			logerror("CPUID with EAX=00000003 (Pentium III PSN?) at %08x!\n", cpustate->eip);
 			REG32(EAX) = 0x00000000;
@@ -458,7 +460,7 @@ static void I486OP(group0F01_32)(i386_state *cpustate)      // Opcode 0x0f 01
 				} else {
 					ea = GetEA(cpustate,modrm,0,2);
 					CYCLES(cpustate,CYCLES_LMSW_MEM);
-				b = READ16(cpustate,ea);
+					b = READ16(cpustate,ea);
 				}
 				if(PROTECTED_MODE)
 					b |= 0x0001;  // cannot return to real mode using this instruction.

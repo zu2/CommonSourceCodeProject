@@ -21,6 +21,14 @@
       <UniqueIdentifier>{662d81c0-9a38-4581-a054-438f61c99a54}</UniqueIdentifier>
       <Extensions>cpp</Extensions>
     </Filter>
+    <Filter Include="Source Files\ZLIB Source Files">
+      <UniqueIdentifier>{d5692102-6d8b-4f4d-8df4-9a55c7ad534e}</UniqueIdentifier>
+      <Extensions>c</Extensions>
+    </Filter>
+    <Filter Include="Source Files\ZLIB Source Files\minizip">
+      <UniqueIdentifier>{aba6e5f4-ba4f-46b6-a665-a16aabdee0a2}</UniqueIdentifier>
+      <Extensions>c</Extensions>
+    </Filter>
     <Filter Include="Header Files">
       <UniqueIdentifier>{81662137-6cc6-4eb9-85db-ce50594afce0}</UniqueIdentifier>
       <Extensions>h;hpp;hxx;hm;inl</Extensions>
@@ -39,6 +47,14 @@
     </Filter>
     <Filter Include="Header Files\VM Driver Header Files">
       <UniqueIdentifier>{bdd7a341-b91d-402f-bfed-ebf6eafce2f8}</UniqueIdentifier>
+      <Extensions>h</Extensions>
+    </Filter>
+    <Filter Include="Header Files\ZLIB Header Files">
+      <UniqueIdentifier>{e442e87f-ac70-4a45-a67a-9ac2ebbf71e8}</UniqueIdentifier>
+      <Extensions>h</Extensions>
+    </Filter>
+    <Filter Include="Header Files\ZLIB Header Files\minizip">
+      <UniqueIdentifier>{bd932939-88c2-440a-8025-9a3ae3226ad4}</UniqueIdentifier>
       <Extensions>h</Extensions>
     </Filter>
     <Filter Include="Resource Files">
@@ -116,6 +132,60 @@
     <ClCompile Include="..\src\vm\tk80bs\tk80bs.cpp">
       <Filter>Source Files\VM Driver Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\zlib\adler32.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\compress.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\crc32.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\deflate.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\gzclose.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\gzlib.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\gzread.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\gzwrite.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\infback.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\inffast.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\inflate.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\inftrees.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\trees.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\uncompr.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\zutil.c">
+      <Filter>Source Files\ZLIB Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\minizip\ioapi.c">
+      <Filter>Source Files\ZLIB Source Files\minizip</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\minizip\unzip.c">
+      <Filter>Source Files\ZLIB Source Files\minizip</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\zlib\minizip\zip.c">
+      <Filter>Source Files\ZLIB Source Files\minizip</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\common.h">
@@ -183,6 +253,57 @@
     </ClInclude>
     <ClInclude Include="..\src\res\resource.h">
       <Filter>Resource Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\crc32.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\deflate.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\gzguts.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\inffast.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\inffixed.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\inflate.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\inftrees.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\trees.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\zconf.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\zlib.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\zutil.h">
+      <Filter>Header Files\ZLIB Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\minizip\crypt.h">
+      <Filter>Header Files\ZLIB Header Files\minizip</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\minizip\ints.h">
+      <Filter>Header Files\ZLIB Header Files\minizip</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\minizip\ioapi.h">
+      <Filter>Header Files\ZLIB Header Files\minizip</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\minizip\skipset.h">
+      <Filter>Header Files\ZLIB Header Files\minizip</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\minizip\unzip.h">
+      <Filter>Header Files\ZLIB Header Files\minizip</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\zlib\minizip\zip.h">
+      <Filter>Header Files\ZLIB Header Files\minizip</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

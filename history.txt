@@ -1,3 +1,13 @@
+12/6/2026
+
+[COMMON/FILEIO] include zlib-1.4
+[VM/I86] update MAME i86 core to version 0.289
+[VM/I86] improve V30 core for 2 byte version of POP instruction
+[VM/I86] update MAME i86 core to version 0.289
+[VM/I386] update MAME i386 core to version 0.289
+[VM/I386_NP21] update to Neko Project 21/W ver0.86 rev108 beta2
+
+
 1/1/2026
 
 [VM/CMU800] improve CMU-800 (thanks Mr.kuran_kuran)

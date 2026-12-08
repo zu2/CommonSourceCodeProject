@@ -24,6 +24,18 @@
     the serious effect of ignoring the next instruction, as invalid, *IF*
     it is an 80186 specific instruction.
 
+    DIV/IDIV note: it's been observed on real 8086/8088 that DIV and IDIV
+    set the zero flag in the expected manner according to the quotient.  The
+    firmware for the Akai MPC60 expicitly relies on this behavior.  One
+    example from the routine that calculates how many timer ticks a sample
+    should play for:
+
+    5659 sub dx,dx      ; sets ZF=1
+    565b mov cx,0x000a  ; flags unchanged
+    565e div cx         ; firmware expects this to affect ZF
+    5660 jne 0x5665
+    5662 mov ax,1       ; if ZF=1 the quotient was zero, round up to 1 tick
+    5665 ...
 */
 
 #undef ICOUNT
@@ -996,8 +1008,9 @@ static void PREFIX86(_daa)(i8086_state *cpustate)    /* Opcode 0x27 */
 {
 	if (AF || ((cpustate->regs.b[AL] & 0xf) > 9))
 	{
-		int tmp;
-		cpustate->regs.b[AL] = tmp = cpustate->regs.b[AL] + 6;
+		UINT16 tmp;
+		tmp = cpustate->regs.b[AL] + 6;
+		cpustate->regs.b[AL] = tmp;
 		cpustate->AuxVal = 1;
 		cpustate->CarryVal |= tmp & 0x100;
 	}
@@ -1062,16 +1075,16 @@ static void PREFIX86(_sub_axd16)(i8086_state *cpustate)    /* Opcode 0x2d */
 
 static void PREFIX86(_das)(i8086_state *cpustate)    /* Opcode 0x2f */
 {
-	UINT8 tmpAL=cpustate->regs.b[AL];
 	if (AF || ((cpustate->regs.b[AL] & 0xf) > 9))
 	{
-		int tmp;
-		cpustate->regs.b[AL] = tmp = cpustate->regs.b[AL] - 6;
+		UINT16 tmp;
+		tmp = cpustate->regs.b[AL] - 6;
+		cpustate->regs.b[AL] = tmp;
 		cpustate->AuxVal = 1;
 		cpustate->CarryVal |= tmp & 0x100;
 	}
 
-	if (CF || (tmpAL > 0x9f))
+	if (CF || (cpustate->regs.b[AL] > 0x9f))
 	{
 		cpustate->regs.b[AL] -= 0x60;
 		cpustate->CarryVal = 1;
@@ -1194,13 +1207,13 @@ static void PREFIX86(_cmp_axd16)(i8086_state *cpustate)    /* Opcode 0x3d */
 
 static void PREFIX86(_aas)(i8086_state *cpustate)    /* Opcode 0x3f */
 {
-//  UINT8 ALcarry=1;
-//  if (cpustate->regs.b[AL]>0xf9) ALcarry=2;
+	UINT8 ALcarry=1;
+ 	if (cpustate->regs.b[AL]<6) ALcarry=2;
 
 	if (AF || ((cpustate->regs.b[AL] & 0xf) > 9))
 	{
 		cpustate->regs.b[AL] -= 6;
-		cpustate->regs.b[AH] -= 1;
+		cpustate->regs.b[AH] -= ALcarry;
 		cpustate->AuxVal = 1;
 		cpustate->CarryVal = 1;
 	}
@@ -1419,8 +1432,7 @@ static void PREFIX86(_pop_di)(i8086_state *cpustate)    /* Opcode 0x5f */
 static void PREFIX86(_jo)(i8086_state *cpustate)    /* Opcode 0x70 */
 {
 	int tmp = (int)((INT8)FETCH);
-	if (OF)
-	{
+	if (OF) {
 		cpustate->pc += tmp;
 		ICOUNT -= timing.jcc_t;
 /* ASG - can probably assume this is safe
@@ -1552,7 +1564,7 @@ static void PREFIX86(_jnp)(i8086_state *cpustate)    /* Opcode 0x7b */
 static void PREFIX86(_jl)(i8086_state *cpustate)    /* Opcode 0x7c */
 {
 	int tmp = (int)((INT8)FETCH);
-	if ((SF!=OF)&&!ZF) {
+	if (SF!=OF) {
 		cpustate->pc += tmp;
 		ICOUNT -= timing.jcc_t;
 /* ASG - can probably assume this is safe
@@ -1563,7 +1575,6 @@ static void PREFIX86(_jl)(i8086_state *cpustate)    /* Opcode 0x7c */
 static void PREFIX86(_jnl)(i8086_state *cpustate)    /* Opcode 0x7d */
 {
 	int tmp = (int)((INT8)FETCH);
-//	if (ZF||(SF==OF)) {
 	if (SF==OF) {
 		cpustate->pc += tmp;
 		ICOUNT -= timing.jcc_t;
@@ -1882,7 +1893,7 @@ static void PREFIX86(_mov_wsreg)(i8086_state *cpustate)    /* Opcode 0x8c */
 {
 	unsigned ModRM = FETCH;
 	ICOUNT -= (ModRM >= 0xc0) ? timing.mov_rs : timing.mov_ms;
-#ifndef I8086
+#ifdef I80286
 	if (ModRM & 0x20) { /* HJB 12/13/98 1xx is invalid */
 		cpustate->pc = cpustate->prevpc;
 		PREFIX86(_invalid)(cpustate);
@@ -1906,7 +1917,7 @@ static void PREFIX86(_lea)(i8086_state *cpustate)    /* Opcode 0x8d */
 static void PREFIX86(_popw)(i8086_state *cpustate)    /* Opcode 0x8f */
 {
 	unsigned ModRM = FETCH;
-		WORD tmp;
+	WORD tmp;
 	tmp = ReadWord(cpustate->base[SS] + cpustate->regs.w[SP]);
 	ICOUNT -= (ModRM >= 0xc0) ? timing.pop_r16 : timing.pop_m16;
 	PutRMWord(ModRM,tmp);
@@ -2048,14 +2059,6 @@ static void PREFIX86(_popf)(i8086_state *cpustate)    /* Opcode 0x9d */
 	ExpandFlags(tmp);
 	cpustate->flags = tmp;
 	cpustate->flags = CompressFlags();
-
-	if (cpustate->TF) PREFIX(_trap)(cpustate);
-
-	/* if the IF is set, and an interrupt is pending, signal an interrupt */
-	if (cpustate->IF && cpustate->irq_state) {
-		PREFIX(_interrupt)(cpustate, (UINT32)-1);
-		cpustate->irq_state = CLEAR_LINE;
-	}
 }
 #endif
 
@@ -2341,6 +2344,9 @@ static void PREFIX86(_ret)(i8086_state *cpustate)    /* Opcode 0xc3 */
 static void PREFIX86(_les_dw)(i8086_state *cpustate)    /* Opcode 0xc4 */
 {
 	unsigned ModRM = FETCH;
+#ifdef I80286
+	if (ModRM>=0xc0) throw TRAP(ILLEGAL_INSTRUCTION,-1);
+#endif
 	WORD tmp = GetRMWord(ModRM);
 
 #ifdef I80286
@@ -2356,6 +2362,9 @@ static void PREFIX86(_les_dw)(i8086_state *cpustate)    /* Opcode 0xc4 */
 static void PREFIX86(_lds_dw)(i8086_state *cpustate)    /* Opcode 0xc5 */
 {
 	unsigned ModRM = FETCH;
+#ifdef I80286
+	if (ModRM>=0xc0) throw TRAP(ILLEGAL_INSTRUCTION,-1);
+#endif
 	WORD tmp = GetRMWord(ModRM);
 
 #ifdef I80286
@@ -2443,14 +2452,8 @@ static void PREFIX86(_iret)(i8086_state *cpustate)    /* Opcode 0xcf */
 	POP(cpustate->sregs[CS]);
 	cpustate->base[CS] = SegBase(CS);
 	cpustate->pc = (cpustate->pc + cpustate->base[CS]) & AMASK;
-		PREFIX(_popf)(cpustate);
+	PREFIX(_popf)(cpustate);
 	CHANGE_PC(cpustate->pc);
-
-	/* if the IF is set, and an interrupt is pending, signal an interrupt */
-	if (cpustate->IF && cpustate->irq_state) {
-		PREFIX(_interrupt)(cpustate, (UINT32)-1);
-		cpustate->irq_state = CLEAR_LINE;
-	}
 }
 #endif
 
@@ -2515,6 +2518,11 @@ static void PREFIX86(_aad)(i8086_state *cpustate)    /* Opcode 0xd5 */
 	cpustate->SignVal = 0;
 }
 
+static void PREFIX86(_salc)(i8086_state *cpustate)    /* Opcode 0xd6 */
+{
+	ICOUNT -= timing.alu_rr8; // is sbb al,al
+	cpustate->regs.b[AL] = (CF ? 0xff : 0);
+}
 
 static void PREFIX86(_xlat)(i8086_state *cpustate)    /* Opcode 0xd7 */
 {
@@ -2826,9 +2834,12 @@ static void PREFIX(_mov_sregw)(i8086_state *cpustate)    /* Opcode 0x8e */
 		break;
 	case 0x10:  /* mov ss,ew */
 		cpustate->sregs[SS] = src;
-		cpustate->base[SS] = SegBase(SS); /* no interrupt allowed before next instr */
+		cpustate->base[SS] = SegBase(SS);
+#ifdef I80186
+		/* no interrupt allowed before next instr */
 		cpustate->seg_prefix = FALSE;
 		PREFIX(_instruction)[FETCHOP](cpustate);
+#endif
 		break;
 	case 0x08:  /* mov cs,ew */
 #ifndef I80186
@@ -2842,6 +2853,11 @@ static void PREFIX(_mov_sregw)(i8086_state *cpustate)    /* Opcode 0x8e */
 #endif
 		break;
 	}
+#ifndef I80186
+	/* no interrupt allowed before next instr */
+	cpustate->seg_prefix = FALSE;
+	PREFIX(_instruction)[FETCHOP](cpustate);
+#endif
 #endif
 }
 
@@ -2863,16 +2879,6 @@ static void PREFIX(_sti)(i8086_state *cpustate)    /* Opcode 0xfb */
 	ICOUNT -= timing.flag_ops;
 	SetIF(1);
 	PREFIX(_instruction)[FETCHOP](cpustate); /* no interrupt before next instruction */
-
-	/* if an interrupt is pending, signal an interrupt */
-	if (cpustate->irq_state) {
-#ifdef I80286
-		i80286_interrupt_descriptor(cpustate, cpustate->pic->get_intr_ack(), 2, -1);
-#else
-		PREFIX86(_interrupt)(cpustate, (UINT32)-1);
-#endif
-		cpustate->irq_state = CLEAR_LINE;
-	}
 }
 
 #ifndef I80186
@@ -2919,41 +2925,25 @@ static void PREFIX86(_f6pre)(i8086_state *cpustate)
 		ICOUNT -= (ModRM >= 0xc0) ? timing.negnot_r8 : timing.negnot_m8;
 		tmp2=0;
 		SUBB(tmp2,tmp);
-		SetCFB(tmp2);
+		SetCFB(-tmp);
 		PutbackRMByte(ModRM,tmp2);
 		break;
 	case 0x20:  /* MUL AL, Eb */
 		ICOUNT -= (ModRM >= 0xc0) ? timing.mul_r8 : timing.mul_m8;
 		{
-			UINT16 result;
-			tmp2 = cpustate->regs.b[AL];
-
-			SetSF((INT8)tmp2);
-			SetPF(tmp2);
-
-			result = (UINT16)tmp2*tmp;
-			cpustate->regs.w[AX]=(WORD)result;
-
+			UINT32 uresult = cpustate->regs.b[AL] * tmp;
+			cpustate->regs.w[AX] = (UINT16)uresult;
+			cpustate->CarryVal = cpustate->OverVal = (cpustate->regs.b[AH]!=0) ? 1 : 0;
 			SetZF(cpustate->regs.w[AX]);
-			cpustate->CarryVal = cpustate->OverVal = (cpustate->regs.b[AH] != 0);
 		}
 		break;
 	case 0x28:  /* IMUL AL, Eb */
 		ICOUNT -= (ModRM >= 0xc0) ? timing.imul_r8 : timing.imul_m8;
 		{
-			INT16 result;
-
-			tmp2 = (unsigned)cpustate->regs.b[AL];
-
-			SetSF((INT8)tmp2);
-			SetPF(tmp2);
-
-			result = (INT16)((INT8)tmp2)*(INT16)((INT8)tmp);
-			cpustate->regs.w[AX]=(WORD)result;
-
+			INT32 result = (INT16)((INT8)cpustate->regs.b[AL])*(INT16)((INT8)tmp);
+			cpustate->regs.w[AX] = (UINT16)result;
+			cpustate->CarryVal = cpustate->OverVal = (cpustate->regs.b[AH]!=0) ? 1 : 0;
 			SetZF(cpustate->regs.w[AX]);
-
-			cpustate->CarryVal = cpustate->OverVal = (result >> 7 != 0) && (result >> 7 != -1);
 		}
 		break;
 	case 0x30:  /* DIV AL, Ew */
@@ -2973,6 +2963,7 @@ static void PREFIX86(_f6pre)(i8086_state *cpustate)
 				{
 					cpustate->regs.b[AL] = uresult;
 					cpustate->regs.b[AH] = uresult2;
+					SetZF(cpustate->regs.b[AL]);
 				}
 			}
 			else
@@ -2991,7 +2982,7 @@ static void PREFIX86(_f6pre)(i8086_state *cpustate)
 				INT32 result2 = result % (INT16)((INT8)tmp);
 				result /= (INT16)((INT8)tmp);
 				INT32 lower_bound = cpustate->MF ? -0x7f : -0x80;
-				if (result > 0xff || result < lower_bound)
+				if (result > 0x7f || result < lower_bound)
 				{
 					PREFIX(_interrupt)(cpustate, 0);
 					break;
@@ -3000,6 +2991,7 @@ static void PREFIX86(_f6pre)(i8086_state *cpustate)
 				{
 					cpustate->regs.b[AL] = result;
 					cpustate->regs.b[AH] = result2;
+					SetZF(cpustate->regs.b[AL]);
 				}
 			}
 			else
@@ -3045,45 +3037,27 @@ static void PREFIX86(_f7pre)(i8086_state *cpustate)
 		ICOUNT -= (ModRM >= 0xc0) ? timing.negnot_r16 : timing.negnot_m16;
 		tmp2 = 0;
 		SUBW(tmp2,tmp);
-		SetCFW(tmp2);
+		SetCFW(-tmp);
 		PutbackRMWord(ModRM,tmp2);
 		break;
 	case 0x20:  /* MUL AX, Ew */
 		ICOUNT -= (ModRM >= 0xc0) ? timing.mul_r16 : timing.mul_m16;
 		{
-			UINT32 result;
-			tmp2 = cpustate->regs.w[AX];
-
-			SetSF((INT16)tmp2);
-			SetPF(tmp2);
-
-			result = (UINT32)tmp2*tmp;
-			cpustate->regs.w[AX]=(WORD)result;
-			result >>= 16;
-			cpustate->regs.w[DX]=result;
-
+			UINT32 uresult = cpustate->regs.w[AX]*tmp;
+			cpustate->regs.w[AX] = uresult & 0xffff;
+			cpustate->regs.w[DX] = ((UINT32)uresult)>>16;
+			cpustate->CarryVal = cpustate->OverVal = (cpustate->regs.w[DX] != 0) ? 1 : 0;
 			SetZF(cpustate->regs.w[AX] | cpustate->regs.w[DX]);
-			cpustate->CarryVal = cpustate->OverVal = (cpustate->regs.w[DX] != 0);
 		}
 		break;
 
 	case 0x28:  /* IMUL AX, Ew */
 		ICOUNT -= (ModRM >= 0xc0) ? timing.imul_r16 : timing.imul_m16;
 		{
-			INT32 result;
-
-			tmp2 = cpustate->regs.w[AX];
-
-			SetSF((INT16)tmp2);
-			SetPF(tmp2);
-
-			result = (INT32)((INT16)tmp2)*(INT32)((INT16)tmp);
-			cpustate->CarryVal = cpustate->OverVal = (result >> 15 != 0) && (result >> 15 != -1);
-
-			cpustate->regs.w[AX]=(WORD)result;
-			result = (WORD)(result >> 16);
-			cpustate->regs.w[DX]=result;
-
+			INT32 result = (INT32)((INT16)cpustate->regs.w[AX]) * (INT32)((INT16)tmp);
+			cpustate->regs.w[AX] = result & 0xffff;
+			cpustate->regs.w[DX] = result >> 16;
+			cpustate->CarryVal = cpustate->OverVal = (cpustate->regs.w[DX] != 0) ? 1 : 0;
 			SetZF(cpustate->regs.w[AX] | cpustate->regs.w[DX]);
 		}
 		break;
@@ -3104,6 +3078,7 @@ static void PREFIX86(_f7pre)(i8086_state *cpustate)
 				{
 					cpustate->regs.w[AX] = uresult;
 					cpustate->regs.w[DX] = uresult2;
+					SetZF(cpustate->regs.w[AX]);
 				}
 			}
 			else
@@ -3131,6 +3106,7 @@ static void PREFIX86(_f7pre)(i8086_state *cpustate)
 				{
 					cpustate->regs.w[AX] = result;
 					cpustate->regs.w[DX] = result2;
+					SetZF(cpustate->regs.w[AX]);
 				}
 			}
 			else

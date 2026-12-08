@@ -42,21 +42,31 @@
 #include "../sse/sse.h"
 #endif
 
+#ifndef UINT64_C
+	#if defined(_MSC_VER) && (_MSC_VER < 1600)
+		#define UINT64_C(val) val##UI64
+	#else
+		#include <stdint.h>
+	#endif
+#endif
+
+ // softfloat.hのインクルードはcpu.hにあります
+
  /*
  Short Real
-	31: sign (符号)
+    31: sign (符号)
  30-23: exp-8 (指数部: exponet)
  22-00: num-23 (小数部)
 
  Long Real
-	63: sign
+    63: sign
  62-52: exp-11
  51-00: num-52
 
  Temp Real
-	79: sign
+    79: sign
  78-64: exp-15
-	63: 1(?)
+    63: 1(?)
  62-00: num-63
 
  --
@@ -234,92 +244,42 @@ static void FPU_FST_F80(UINT32 addr) {
 
 static void FPU_FST_I16(UINT32 addr) {
 	float_exception_flags = (FPU_STATUSWORD & 0x3f);
-#if 0
-	// from mame i386 core
-	floatx80 fx80 = floatx80_round_to_int(FPU_STAT.reg[FPU_STAT_TOP].d);
-	floatx80 lowerLim = int32_to_floatx80(-32768);
-	floatx80 upperLim = int32_to_floatx80(32767);
-	if (!floatx80_lt(fx80, lowerLim) && floatx80_le(fx80, upperLim)) {
-		fpu_memorywrite_w(addr, (UINT16)((SINT16)floatx80_to_int32(fx80)));
-	} else {
-		fpu_memorywrite_w(addr, (UINT16)((SINT16)-32768));
-		float_exception_flags = float_flag_invalid;
-	}
-#else
 	fpu_memorywrite_w(addr, (UINT16)floatx80_to_int16_np2(FPU_STAT.reg[FPU_STAT_TOP].d));
-#endif
 	FPU_STATUSWORD |= float_exception_flags;
 }
 
 static void FPU_FST_I32(UINT32 addr) {
 	float_exception_flags = (FPU_STATUSWORD & 0x3f);
-#if 0
-	// from mame i386 core
-	floatx80 fx80 = floatx80_round_to_int(FPU_STAT.reg[FPU_STAT_TOP].d);
-	floatx80 lowerLim = int32_to_floatx80(0x80000000);
-	floatx80 upperLim = int32_to_floatx80(0x7fffffff);
-	if (!floatx80_lt(fx80, lowerLim) && floatx80_le(fx80, upperLim)) {
-		fpu_memorywrite_d(addr, (UINT32)floatx80_to_int32(fx80));
-	} else {
-		fpu_memorywrite_d(addr, (UINT32)0x80000000);
-		float_exception_flags = float_flag_invalid;
-	}
-#else
 	fpu_memorywrite_d(addr, (UINT32)floatx80_to_int32_np2(FPU_STAT.reg[FPU_STAT_TOP].d));
-#endif
 	FPU_STATUSWORD |= float_exception_flags;
 }
 
 static void FPU_FST_I64(UINT32 addr) {
 	float_exception_flags = (FPU_STATUSWORD & 0x3f);
-#if 0
-	// from mame i386 core
-	floatx80 fx80 = floatx80_round_to_int(FPU_STAT.reg[FPU_STAT_TOP].d);
-	floatx80 lowerLim = int64_to_floatx80((UINT64)0x8000000000000000);
-	floatx80 upperLim = int64_to_floatx80((UINT64)0x7fffffffffffffff);
-	if (!floatx80_lt(fx80, lowerLim) && floatx80_le(fx80, upperLim)) {
-		fpu_memorywrite_q(addr, (UINT64)floatx80_to_int64(fx80));
-	} else {
-		fpu_memorywrite_q(addr, (UINT64)0x8000000000000000);
-		float_exception_flags = float_flag_invalid;
-	}
-#else
 	fpu_memorywrite_q(addr, (UINT64)floatx80_to_int64_np2(FPU_STAT.reg[FPU_STAT_TOP].d));
-#endif
 	FPU_STATUSWORD |= float_exception_flags;
 }
 
 static void FPU_FBST(UINT32 addr)
 {
-	SINT64 val;
-	REG80 bcdbuf = { 0 };
-	UINT i;
+    SINT64 val;
+    REG80 bcdbuf = { 0 };
+    UINT i;
 
-	signed char oldrnd = float_rounding_mode;
-	float_rounding_mode = float_round_down;
-
-	val = floatx80_to_int64(FPU_STAT.reg[FPU_STAT_TOP].d);
-
-	// 9byte目は符号のみ意味がある
-	if (val < 0)
-	{
-		bcdbuf.b[9] = 0x80;
-		val = -val;
-	}
-
-	// 0～8byte目の処理 BCD
-	for (i = 0; i < 9; i++) {
-		bcdbuf.b[i] = (UINT8)(val % 10);
-		val /= 10;
-		bcdbuf.b[i] |= (UINT8)(val % 10) << 4;
-		val /= 10;
-	}
-
-	// 80bitまとめて書き込み
-	fpu_memorywrite_f(addr, &bcdbuf);
-
-	float_rounding_mode = oldrnd;
-	FPU_STATUSWORD |= float_exception_flags;
+    float_exception_flags = (FPU_STATUSWORD & 0x3f);
+    val = floatx80_to_int64(FPU_STAT.reg[FPU_STAT_TOP].d);
+    if (val < 0) {
+        bcdbuf.b[9] = 0x80;
+        val = -val;
+    }
+    for (i = 0; i < 9; i++) {
+        bcdbuf.b[i] = (UINT8)(val % 10);
+        val /= 10;
+        bcdbuf.b[i] |= (UINT8)(val % 10) << 4;
+        val /= 10;
+    }
+    fpu_memorywrite_f(addr, &bcdbuf);
+    FPU_STATUSWORD |= float_exception_flags;
 }
 
 
@@ -333,6 +293,11 @@ FPU_FINIT(void)
 	int i;
 	FPU_SetCW(0x37F);
 	FPU_STATUSWORD = 0;
+	FPU_INSTPTR_SEG = 0;
+	FPU_INSTPTR_OFFSET = 0;
+	FPU_DATAPTR_SEG = 0;
+	FPU_DATAPTR_OFFSET = 0;
+	FPU_LASTINSTOP = 0;
 	FPU_STAT_TOP=FP_TOP_GET();
 	for(i=0;i<8;i++){
 		// Emptyセットしてもレジスタの内容は消してはいけない
@@ -525,10 +490,39 @@ static INLINE void FPU_FDIV_EA(UINT op1) {
 static INLINE void FPU_FDIVR_EA(UINT op1) {
 	FPU_FDIVR(op1, 8);
 }
+static int FPU_FPREM_partial(void) {
+    floatx80 val = FPU_STAT.reg[FPU_STAT_TOP].d;
+    floatx80 div = FPU_STAT.reg[FPU_ST(1)].d;
+    floatx80 reduced, product;
+    const SINT32 e0 = val.high & 0x7fff;
+    const SINT32 e1 = div.high & 0x7fff;
+    SINT32 shift;
+    SINT64 quotient;
+
+    if (!e0 || !e1 || e0 == 0x7fff || e1 == 0x7fff ||
+        !(val.low & UINT64_C(0x8000000000000000)) ||
+        !(div.low & UINT64_C(0x8000000000000000)) || e0 - e1 < 64) return 0;
+    /* Reduce the dividend by 2^(D-60); the partial quotient fits in int64. */
+    shift = e0 - e1 - 60;
+    reduced = val;
+    reduced.high = (UINT16)((val.high & 0x8000) | (e1 + 60));
+    float_exception_flags = (FPU_STATUSWORD & 0x3f);
+    quotient = floatx80_to_int64_round_to_zero(floatx80_div(reduced, div));
+    product = floatx80_mul(int64_to_floatx80(quotient), div);
+    product.high = (UINT16)((product.high & 0x8000) |
+        ((product.high & 0x7fff) + shift));
+    FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_sub(val, product);
+    FPU_STATUSWORD |= FP_C2_FLAG;
+    float_exception_flags &= ~float_flag_inexact;
+    FPU_STATUSWORD |= float_exception_flags;
+    return 1;
+}
+
 static void FPU_FPREM(void) {
 	floatx80 val, div;
 	SINT64 qint;
 
+	if (FPU_FPREM_partial()) return;
 	float_exception_flags = (FPU_STATUSWORD & 0x3f);
 	val = FPU_STAT.reg[FPU_STAT_TOP].d;
 	div = FPU_STAT.reg[FPU_ST(1)].d;
@@ -540,66 +534,88 @@ static void FPU_FPREM(void) {
 	if(qint & 2) FPU_STATUSWORD |= FP_C3_FLAG; // 商のbit1
 	if(qint & 1) FPU_STATUSWORD |= FP_C1_FLAG; // 商のbit0
 	// C2クリアで完了扱い
+	float_exception_flags &= ~float_flag_inexact;
 	FPU_STATUSWORD |= float_exception_flags;
 }
 
 static void FPU_FPREM1(void) {
-	floatx80 val, div, q;
-	SINT64 qint;
-	signed char oldrnd = float_rounding_mode;
-
-	// IEEE 754 剰余　商を最も近い整数値とする。余りが負値になることが有り得る
-
-	float_exception_flags = (FPU_STATUSWORD & 0x3f);
-	val = FPU_STAT.reg[FPU_STAT_TOP].d;
-	div = FPU_STAT.reg[FPU_ST(1)].d;
-	q = floatx80_add(floatx80_div(val, div), c_double_to_floatx80(0.5)); // floor(値 + 0.5)で四捨五入 厳密には負値の境界で違うが微々たる差として気にしないことにする。
-	float_rounding_mode = float_round_down;
-	qint = floatx80_to_int64(q); // 四捨五入(被除数 / 除数) = 最も整数に近い商
-
-	FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_sub(val, floatx80_mul(int64_to_floatx80(qint), div)); // 被除数 - 商 x 除数 = 剰余
-	FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C1_FLAG | FP_C2_FLAG | FP_C3_FLAG);
-	if(qint & 4) FPU_STATUSWORD |= FP_C0_FLAG; // 商のbit2
-	if(qint & 2) FPU_STATUSWORD |= FP_C3_FLAG; // 商のbit1
-	if(qint & 1) FPU_STATUSWORD |= FP_C1_FLAG; // 商のbit0
-	// C2クリアで完了扱い
-	float_rounding_mode = oldrnd;
+    floatx80 val, div, q;
+    SINT64 qint;
+    signed char saved = float_rounding_mode;
+	if (FPU_FPREM_partial()) return;
+    float_exception_flags = (FPU_STATUSWORD & 0x3f);
+    val = FPU_STAT.reg[FPU_STAT_TOP].d;
+    div = FPU_STAT.reg[FPU_ST(1)].d;
+    float_rounding_mode = float_round_nearest_even;
+    q = floatx80_div(val, div);
+    qint = floatx80_to_int64(q);
+    FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_sub(val, floatx80_mul(int64_to_floatx80(qint), div));
+    FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C1_FLAG | FP_C2_FLAG | FP_C3_FLAG);
+    if (qint & 4) FPU_STATUSWORD |= FP_C0_FLAG;
+    if (qint & 2) FPU_STATUSWORD |= FP_C3_FLAG;
+    if (qint & 1) FPU_STATUSWORD |= FP_C1_FLAG;
+    float_exception_flags &= ~float_flag_inexact;
+    float_rounding_mode = saved;
 	FPU_STATUSWORD |= float_exception_flags;
 }
 
 // 数学関数
 static void FPU_FSIN(void) {
-	float_exception_flags = (FPU_STATUSWORD & 0x3f);
-	FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(sin(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d)));
-	FPU_STATUSWORD &= ~FP_C2_FLAG;
-	FPU_STATUSWORD |= float_exception_flags;
-	return;
+    const floatx80 value = FPU_STAT.reg[FPU_STAT_TOP].d;
+    /* |x| >= 2^63 is out of range; C2 is set and no stack change occurs. */
+    if (((value.high & 0x7fff) >= 0x403e) &&
+        !floatx80_is_nan(value) && !floatx80_is_inf(value)) {
+        FPU_STATUSWORD |= FP_C2_FLAG;
+        return;
+    }
+    float_exception_flags = (FPU_STATUSWORD & 0x3f);
+    FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(sin(floatx80_to_c_double(value)));
+    
+    FPU_STATUSWORD &= ~FP_C2_FLAG;
+    FPU_STATUSWORD |= float_exception_flags;
 }
 static void FPU_FCOS(void) {
-	float_exception_flags = (FPU_STATUSWORD & 0x3f);
-	FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(cos(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d)));
-	FPU_STATUSWORD &= ~FP_C2_FLAG;
-	FPU_STATUSWORD |= float_exception_flags;
-	return;
+    const floatx80 value = FPU_STAT.reg[FPU_STAT_TOP].d;
+    /* |x| >= 2^63 is out of range; C2 is set and no stack change occurs. */
+    if (((value.high & 0x7fff) >= 0x403e) &&
+        !floatx80_is_nan(value) && !floatx80_is_inf(value)) {
+        FPU_STATUSWORD |= FP_C2_FLAG;
+        return;
+    }
+    float_exception_flags = (FPU_STATUSWORD & 0x3f);
+    FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(cos(floatx80_to_c_double(value)));
+    
+    FPU_STATUSWORD &= ~FP_C2_FLAG;
+    FPU_STATUSWORD |= float_exception_flags;
 }
 static void FPU_FSINCOS(void) {
-	double temp;
-
-	float_exception_flags = (FPU_STATUSWORD & 0x3f);
-	temp = floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d);
-	FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(sin(temp));
-	FPU_push(c_double_to_floatx80(cos(temp)));
-	FPU_STATUSWORD &= ~FP_C2_FLAG;
-	FPU_STATUSWORD |= float_exception_flags;
-	return;
+    double temp;
+    const floatx80 value = FPU_STAT.reg[FPU_STAT_TOP].d;
+    if (((value.high & 0x7fff) >= 0x403e) &&
+        !floatx80_is_nan(value) && !floatx80_is_inf(value)) {
+        FPU_STATUSWORD |= FP_C2_FLAG;
+        return;
+    }
+    float_exception_flags = (FPU_STATUSWORD & 0x3f);
+    temp = floatx80_to_c_double(value);
+    FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(sin(temp));
+    FPU_push(c_double_to_floatx80(cos(temp)));
+    FPU_STATUSWORD &= ~FP_C2_FLAG;
+    FPU_STATUSWORD |= float_exception_flags;
 }
 static void FPU_FPTAN(void) {
-	float_exception_flags = (FPU_STATUSWORD & 0x3f);
-	FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(tan(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d)));
-	FPU_push(c_double_to_floatx80(1.0));
-	FPU_STATUSWORD &= ~FP_C2_FLAG;
-	FPU_STATUSWORD |= float_exception_flags;
-	return;
+    const floatx80 value = FPU_STAT.reg[FPU_STAT_TOP].d;
+    /* |x| >= 2^63 is out of range; C2 is set and no stack change occurs. */
+    if (((value.high & 0x7fff) >= 0x403e) &&
+        !floatx80_is_nan(value) && !floatx80_is_inf(value)) {
+        FPU_STATUSWORD |= FP_C2_FLAG;
+        return;
+    }
+    float_exception_flags = (FPU_STATUSWORD & 0x3f);
+    FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(tan(floatx80_to_c_double(value)));
+    FPU_push(c_double_to_floatx80(1.0));
+    FPU_STATUSWORD &= ~FP_C2_FLAG;
+    FPU_STATUSWORD |= float_exception_flags;
 }
 static void FPU_FPATAN(void) {
 	float_exception_flags = (FPU_STATUSWORD & 0x3f);
@@ -620,18 +636,74 @@ static void FPU_FRNDINT(void) {
 	FPU_STATUSWORD |= float_exception_flags;
 }
 static void FPU_F2XM1(void) {
-	FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(pow(2.0, floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d)) - 1);
+    const double x = floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d);
+    const double y = x * LN2;
+    /* Avoid losing 2^x-1 when 2^x rounds to 1 in host double. */
+    if (fabs(x) < 1.0e-8) {
+        FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(
+            y * (1.0 + y * (0.5 + y * (1.0 / 6.0 + y / 24.0))));
+        if (x != 0.0) FPU_STATUSWORD |= 0x0020;
+    } else {
+        FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(pow(2.0, x) - 1.0);
+    }
 }
 static void FPU_FYL2X(void) {
 	FPU_STAT.reg[FPU_ST(1)].d = floatx80_mul(FPU_STAT.reg[FPU_ST(1)].d, c_double_to_floatx80(log(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d)) / log(2.0)));
 	FPU_pop();
 }
 static void FPU_FYL2XP1(void) {
-	FPU_STAT.reg[FPU_ST(1)].d = floatx80_mul(FPU_STAT.reg[FPU_ST(1)].d, c_double_to_floatx80(log(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d) + 1.0) / log(2.0)));
-	FPU_pop();
+    const double x = floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d);
+    double logarithm;
+    /* Avoid losing x in the host-double addition 1+x. */
+    if (fabs(x) < 1.0e-8) {
+        logarithm = x * (1.0 + x * (-0.5 + x * (1.0 / 3.0 - x * 0.25))) / LN2;
+        if (x != 0.0) FPU_STATUSWORD |= 0x0020;
+    } else {
+        logarithm = log(1.0 + x) / LN2;
+    }
+    FPU_STAT.reg[FPU_ST(1)].d = floatx80_mul(
+        FPU_STAT.reg[FPU_ST(1)].d, c_double_to_floatx80(logarithm));
+    FPU_pop();
 }
 static void FPU_FSCALE(void) {
-	FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_mul(FPU_STAT.reg[FPU_STAT_TOP].d, c_double_to_floatx80(pow(2.0, floatx80_to_c_double(FPU_STAT.reg[FPU_ST(1)].d))));
+    floatx80 scale = FPU_STAT.reg[FPU_ST(1)].d;
+    floatx80 integer, factor;
+    SINT32 remaining, step;
+    const UINT16 exponent = (UINT16)(scale.high & 0x7fff);
+
+    float_exception_flags = (FPU_STATUSWORD & 0x3f);
+    if (exponent == 0x7fff) {
+        /* Leave NaN and infinity classification to the SoftFloat arithmetic. */
+        FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_mul(
+            FPU_STAT.reg[FPU_STAT_TOP].d,
+            c_double_to_floatx80(pow(2.0, floatx80_to_c_double(scale))));
+    } else {
+        signed char saved = float_rounding_mode;
+    float_rounding_mode = float_round_to_zero;
+        integer = floatx80_round_to_int(scale);
+        float_exception_flags &= ~float_flag_inexact;
+        /* A larger magnitude can only overflow or underflow the 80-bit result. */
+        if (exponent >= 0x400f) {
+            remaining = (scale.high & 0x8000) ? -65536 : 65536;
+        } else {
+            remaining = floatx80_to_int32_round_to_zero(integer);
+        }
+        float_rounding_mode = saved;
+        if (remaining == 0) {
+            factor.high = 0x3fff;
+            factor.low = UINT64_C(0x8000000000000000);
+            FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_mul(FPU_STAT.reg[FPU_STAT_TOP].d, factor);
+        }
+        while (remaining) {
+            step = remaining > 16000 ? 16000 :
+                   remaining < -16000 ? -16000 : remaining;
+            factor.high = (UINT16)(0x3fff + step);
+            factor.low = ((UINT64)1 << 63);
+            FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_mul(FPU_STAT.reg[FPU_STAT_TOP].d, factor);
+            remaining -= step;
+        }
+    }
+    FPU_STATUSWORD |= float_exception_flags;
 }
 static void FPU_FCHS(void) {
 	FPU_STAT.reg[FPU_STAT_TOP].b[9] ^= 0x80;
@@ -641,19 +713,32 @@ static void FPU_FABS(void) {
 }
 
 // 比較
+static void FPU_Compare(UINT st, UINT other, int ordered) {
+    floatx80 a, b;
+    int nan;
+    const int invalid_tag =
+        ((FPU_STAT.tag[st] != TAG_Valid) && (FPU_STAT.tag[st] != TAG_Zero)) ||
+        ((FPU_STAT.tag[other] != TAG_Valid) && (FPU_STAT.tag[other] != TAG_Zero));
+    FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C2_FLAG | FP_C3_FLAG);
+    if (invalid_tag) {
+        FPU_STATUSWORD |= FP_C0_FLAG | FP_C2_FLAG | FP_C3_FLAG | FP_IE_FLAG;
+        return;
+    }
+    a = FPU_STAT.reg[st].d;
+    b = FPU_STAT.reg[other].d;
+    nan = floatx80_is_nan(a) || floatx80_is_nan(b);
+    if (nan) {
+        FPU_STATUSWORD |= FP_C0_FLAG | FP_C2_FLAG | FP_C3_FLAG;
+        if ((ordered && nan) ||
+            floatx80_is_signaling_nan(a) || floatx80_is_signaling_nan(b)) FPU_STATUSWORD |= FP_IE_FLAG;
+    } else if (floatx80_eq(a, b)) {
+        FPU_STATUSWORD |= FP_C3_FLAG;
+    } else if (floatx80_lt(a, b)) {
+        FPU_STATUSWORD |= FP_C0_FLAG;
+    }
+}
 static void FPU_FCOM(UINT st, UINT other) {
-	FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C2_FLAG | FP_C3_FLAG);
-	if (((FPU_STAT.tag[st] != TAG_Valid) && (FPU_STAT.tag[st] != TAG_Zero)) ||
-		((FPU_STAT.tag[other] != TAG_Valid) && (FPU_STAT.tag[other] != TAG_Zero)) ||
-		(floatx80_is_nan(FPU_STAT.reg[st].d) || floatx80_is_nan(FPU_STAT.reg[other].d))) {
-		FPU_STATUSWORD |= FP_C3_FLAG|FP_C2_FLAG|FP_C0_FLAG;
-	}
-	else if (floatx80_eq(FPU_STAT.reg[st].d, FPU_STAT.reg[other].d)) {
-		FPU_STATUSWORD |= FP_C3_FLAG;
-	}
-	else if (floatx80_lt(FPU_STAT.reg[st].d, FPU_STAT.reg[other].d)) {
-		FPU_STATUSWORD |= FP_C0_FLAG;
-	}
+    FPU_Compare(st, other, 1);
 }
 static void FPU_FCOMI(UINT st, UINT other) {
 	CPU_FLAGL &= ~(Z_FLAG|P_FLAG|C_FLAG);
@@ -670,8 +755,7 @@ static void FPU_FCOMI(UINT st, UINT other) {
 	}
 }
 static void FPU_FUCOM(UINT st, UINT other) {
-	// 例外絡みの挙動が違うがほぼ同じとしてスルー
-	FPU_FCOM(st, other);
+    FPU_Compare(st, other, 0);
 }
 static void FPU_FUCOMI(UINT st, UINT other) {
 	// 例外絡みの挙動が違うがほぼ同じとしてスルー
@@ -737,117 +821,286 @@ static void FPU_FCMOVNU(UINT st, UINT other) {
 
 // 浮動小数点数操作
 static void FPU_FXAM(void) {
-	FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C1_FLAG | FP_C2_FLAG | FP_C3_FLAG);
-	if (FPU_STAT.reg[FPU_STAT_TOP].d.high & 0x8000) {
-		FPU_STATUSWORD |= FP_C1_FLAG;
-	}
-
-	if (FPU_STAT.tag[FPU_STAT_TOP] == TAG_Empty) {
-		FPU_STATUSWORD |= FP_C3_FLAG;
-		FPU_STATUSWORD |= FP_C0_FLAG;
-	}
-	else if (floatx80_is_nan(FPU_STAT.reg[FPU_STAT_TOP].d)) {
-		FPU_STATUSWORD |= FP_C0_FLAG;
-	}
-	else if (floatx80_is_inf(FPU_STAT.reg[FPU_STAT_TOP].d)) {
-		FPU_STATUSWORD |= FP_C2_FLAG;
-		FPU_STATUSWORD |= FP_C0_FLAG;
-	}
-	else if (floatx80_eq(FPU_STAT.reg[FPU_STAT_TOP].d, c_double_to_floatx80(0.0))) {
-		FPU_STATUSWORD |= FP_C3_FLAG;
-	}
-	else {
-		FPU_STATUSWORD |= FP_C2_FLAG;
-	}
+    const floatx80 value = FPU_STAT.reg[FPU_STAT_TOP].d;
+    FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C1_FLAG | FP_C2_FLAG | FP_C3_FLAG);
+    if (value.high & 0x8000) FPU_STATUSWORD |= FP_C1_FLAG;
+    if (FPU_STAT.tag[FPU_STAT_TOP] == TAG_Empty) {
+        FPU_STATUSWORD |= FP_C3_FLAG | FP_C0_FLAG;
+    } else if (floatx80_is_nan(value)) {
+        FPU_STATUSWORD |= FP_C0_FLAG;
+    } else if (floatx80_is_inf(value)) {
+        FPU_STATUSWORD |= FP_C2_FLAG | FP_C0_FLAG;
+    } else if ((value.high & 0x7fff) == 0) {
+        if (value.low == 0) FPU_STATUSWORD |= FP_C3_FLAG;
+        else FPU_STATUSWORD |= FP_C3_FLAG | FP_C2_FLAG;
+    } else {
+        FPU_STATUSWORD |= FP_C2_FLAG;
+    }
 }
 
 static void FPU_FXTRACT(void) {
-	SINT32 expval;
-	floatx80 fracval;
+    SINT32 expval;
+    floatx80 fracval = FPU_STAT.reg[FPU_STAT_TOP].d;
+    const UINT16 exponent = (UINT16)(fracval.high & 0x7fff);
 
-	fracval = FPU_STAT.reg[FPU_STAT_TOP].d;
-	expval = (SINT32)((UINT16)fracval.high & 0x7FFF) - 0x3FFF; // 指数部分を抽出、バイアス分を引く
-	fracval.high = (SINT16)(((UINT16)fracval.high & 0x8000) | 0x3FFF); // 符号は残し、指数部分を0x3FFF（バイアス分=0）にして仮数だけにする
-	FPU_STAT.reg[FPU_STAT_TOP].d = int64_to_floatx80(expval); // 指数の書き込み
-	FPU_push(fracval); // 仮数のpush
+    if (exponent == 0 && fracval.low == 0) {
+        /* Masked divide-by-zero: signed zero significand and -infinity exponent. */
+        floatx80 minus_inf;
+        minus_inf.high = 0xFFFF;
+        minus_inf.low = UINT64_C(0x8000000000000000);
+        FPU_STATUSWORD |= 0x0004;
+        FPU_STAT.reg[FPU_STAT_TOP].d = minus_inf;
+        FPU_push(fracval);
+        return;
+    }
+    expval = (SINT32)exponent - 0x3fff;
+    fracval.high = (UINT16)((fracval.high & 0x8000) | 0x3fff);
+    FPU_STAT.reg[FPU_STAT_TOP].d = int64_to_floatx80(expval);
+    FPU_push(fracval);
 }
 
 // 環境ロード・ストア
+
+/* The x87 environment identifies the last non-control x87 instruction.
+ * CPU_PREV_EIP is the address of the instruction start, including prefixes. */
+static INLINE void FPU_RecordInstruction(UINT esc, UINT modrm)
+{
+	FPU_INSTPTR_SEG = CPU_CS;
+	FPU_INSTPTR_OFFSET = CPU_PREV_EIP;
+	FPU_LASTINSTOP = (UINT16)(((esc & 7) << 8) | (modrm & 0xff));
+}
+
+static INLINE int FPU_IsControlInstruction(UINT esc, UINT modrm)
+{
+	UINT idx = (modrm >> 3) & 7;
+	UINT sub = modrm & 7;
+
+	/* These forms manipulate or inspect x87 control/state rather than data. */
+	if (esc == 1 && modrm < 0xc0 && idx >= 4)
+		return 1;
+	if (esc == 3 && modrm >= 0xc0 && idx == 4)
+		return 1;
+	if (esc == 5 && modrm < 0xc0 && (idx == 4 || idx == 6 || idx == 7))
+		return 1;
+	if (esc == 7 && modrm >= 0xc0 && idx == 4 && sub == 0)
+		return 1;
+	return 0;
+}
+
+static INLINE void FPU_RecordInstructionIfNeeded(UINT esc, UINT modrm)
+{
+	if (!FPU_IsControlInstruction(esc, modrm))
+		FPU_RecordInstruction(esc, modrm);
+}
+
+/* x87 environment/control-state memory operands do not replace the saved
+ * data-operand pointer, so they bypass the normal FPU data access helpers. */
+static INLINE UINT8 FPU_EnvRead8(UINT32 addr)
+{
+	return cpu_vmemoryread_b(CPU_INST_SEGREG_INDEX, addr);
+}
+static INLINE UINT16 FPU_EnvRead16(UINT32 addr)
+{
+	return cpu_vmemoryread_w(CPU_INST_SEGREG_INDEX, addr);
+}
+static INLINE UINT32 FPU_EnvRead32(UINT32 addr)
+{
+	return cpu_vmemoryread_d(CPU_INST_SEGREG_INDEX, addr);
+}
+static INLINE UINT64 FPU_EnvRead64(UINT32 addr)
+{
+	return cpu_vmemoryread_q(CPU_INST_SEGREG_INDEX, addr);
+}
+static INLINE void FPU_EnvWrite8(UINT32 addr, UINT8 value)
+{
+	cpu_vmemorywrite_b(CPU_INST_SEGREG_INDEX, addr, value);
+}
+static INLINE void FPU_EnvWrite16(UINT32 addr, UINT16 value)
+{
+	cpu_vmemorywrite_w(CPU_INST_SEGREG_INDEX, addr, value);
+}
+static INLINE void FPU_EnvWrite32(UINT32 addr, UINT32 value)
+{
+	cpu_vmemorywrite_d(CPU_INST_SEGREG_INDEX, addr, value);
+}
+static INLINE void FPU_EnvWrite64(UINT32 addr, UINT64 value)
+{
+	cpu_vmemorywrite_q(CPU_INST_SEGREG_INDEX, addr, value);
+}
+
+static INLINE UINT32 FPU_RealLinear(FPU_PTR p)
+{
+	return (((UINT32)p.seg) << 4) + p.offset;
+}
+
 static void FPU_FSTENV(UINT32 addr)
 {
+	const int protected_mode = ((CPU_CR0 & CPU_CR0_PE) != 0) && ((CPU_EFLAG & VM_FLAG) == 0);
+	const FPU_PTR inst = FPU_INSTPTR;
+	const FPU_PTR data = FPU_DATAPTR;
+	const UINT16 lastop = (UINT16)(FPU_LASTINSTOP & 0x07ff);
+
 	FP_TOP_SET(FPU_STAT_TOP);
 
-	switch ((CPU_CR0 & 1) | (CPU_INST_OP32 ? 0x100 : 0x000))
-	{
-	case 0x000: case 0x001:
-		fpu_memorywrite_w(addr + 0, FPU_CTRLWORD);
-		fpu_memorywrite_w(addr + 2, FPU_STATUSWORD);
-		fpu_memorywrite_w(addr + 4, FPU_GetTag());
-		fpu_memorywrite_w(addr + 10, FPU_LASTINSTOP);
-		break;
-
-	case 0x100: case 0x101:
-		fpu_memorywrite_d(addr + 0, (UINT32)(FPU_CTRLWORD));
-		fpu_memorywrite_d(addr + 4, (UINT32)(FPU_STATUSWORD));
-		fpu_memorywrite_d(addr + 8, (UINT32)(FPU_GetTag()));
-		fpu_memorywrite_d(addr + 20, FPU_LASTINSTOP);
-		break;
+	if (!CPU_INST_OP32) {
+		FPU_EnvWrite16(addr + 0, FPU_CTRLWORD);
+		FPU_EnvWrite16(addr + 2, FPU_STATUSWORD);
+		FPU_EnvWrite16(addr + 4, FPU_GetTag());
+		if (protected_mode) {
+			/* m14byte protected-mode image stores selector:offset pointers. */
+			FPU_EnvWrite16(addr + 6, (UINT16)inst.offset);
+			FPU_EnvWrite16(addr + 8, inst.seg);
+			FPU_EnvWrite16(addr + 10, (UINT16)data.offset);
+			FPU_EnvWrite16(addr + 12, data.seg);
+		} else {
+			/* Real/v86 images encode 20-bit physical instruction/data addresses. */
+			UINT32 ip = FPU_RealLinear(inst);
+			UINT32 dp = FPU_RealLinear(data);
+			FPU_EnvWrite16(addr + 6, (UINT16)ip);
+			FPU_EnvWrite16(addr + 8,
+			    (UINT16)((((ip >> 16) & 0x0f) << 12) | lastop));
+			FPU_EnvWrite16(addr + 10, (UINT16)dp);
+			FPU_EnvWrite16(addr + 12,
+			    (UINT16)(((dp >> 16) & 0x0f) << 12));
+		}
+	} else {
+		FPU_EnvWrite32(addr + 0, (UINT32)FPU_CTRLWORD);
+		FPU_EnvWrite32(addr + 4, (UINT32)FPU_STATUSWORD);
+		FPU_EnvWrite32(addr + 8, (UINT32)FPU_GetTag());
+		if (protected_mode) {
+			/* m28byte protected-mode image stores offsets, selectors and FOP. */
+			FPU_EnvWrite32(addr + 12, inst.offset);
+			FPU_EnvWrite32(addr + 16, ((UINT32)lastop << 16) | inst.seg);
+			FPU_EnvWrite32(addr + 20, data.offset);
+			FPU_EnvWrite32(addr + 24, (UINT32)data.seg);
+		} else {
+			UINT32 ip = FPU_RealLinear(inst);
+			UINT32 dp = FPU_RealLinear(data);
+			FPU_EnvWrite32(addr + 12, ip & 0xffff);
+			FPU_EnvWrite32(addr + 16, ((ip >> 16) << 12) | lastop);
+			FPU_EnvWrite32(addr + 20, dp & 0xffff);
+			FPU_EnvWrite32(addr + 24, (dp >> 16) << 12);
+		}
 	}
+
+	/* The saved image contains the old control word; the live x87 masks all
+	 * exceptions after FSTENV/FNSTENV. */
+	FPU_SetCW((UINT16)(FPU_CTRLWORD | 0x003f));
 }
+
 static void FPU_FLDENV(UINT32 addr)
 {
-	switch ((CPU_CR0 & 1) | (CPU_INST_OP32 ? 0x100 : 0x000)) {
-	case 0x000: case 0x001:
-		FPU_SetCW(fpu_memoryread_w(addr + 0));
-		FPU_STATUSWORD = fpu_memoryread_w(addr + 2);
-		FPU_SetTag(fpu_memoryread_w(addr + 4));
-		FPU_LASTINSTOP = fpu_memoryread_w(addr + 10);
-		break;
+	const int protected_mode = ((CPU_CR0 & CPU_CR0_PE) != 0) && ((CPU_EFLAG & VM_FLAG) == 0);
 
-	case 0x100: case 0x101:
-		FPU_SetCW((UINT16)fpu_memoryread_d(addr + 0));
-		FPU_STATUSWORD = (UINT16)fpu_memoryread_d(addr + 4);
-		FPU_SetTag((UINT16)fpu_memoryread_d(addr + 8));
-		FPU_LASTINSTOP = (UINT16)fpu_memoryread_d(addr + 20);
-		break;
+	if (!CPU_INST_OP32) {
+		FPU_SetCW(FPU_EnvRead16(addr + 0));
+		FPU_STATUSWORD = FPU_EnvRead16(addr + 2);
+		FPU_SetTag(FPU_EnvRead16(addr + 4));
+		if (protected_mode) {
+			FPU_INSTPTR_OFFSET = FPU_EnvRead16(addr + 6);
+			FPU_INSTPTR_SEG = FPU_EnvRead16(addr + 8);
+			FPU_DATAPTR_OFFSET = FPU_EnvRead16(addr + 10);
+			FPU_DATAPTR_SEG = FPU_EnvRead16(addr + 12);
+		} else {
+			UINT16 iplo = FPU_EnvRead16(addr + 6);
+			UINT16 iphi_op = FPU_EnvRead16(addr + 8);
+			UINT16 dplo = FPU_EnvRead16(addr + 10);
+			UINT16 dphi = FPU_EnvRead16(addr + 12);
+			FPU_INSTPTR_SEG = 0;
+			FPU_INSTPTR_OFFSET = (UINT32)iplo |
+			    ((UINT32)((iphi_op >> 12) & 0x0f) << 16);
+			FPU_DATAPTR_SEG = 0;
+			FPU_DATAPTR_OFFSET = (UINT32)dplo |
+			    ((UINT32)((dphi >> 12) & 0x0f) << 16);
+			FPU_LASTINSTOP = (UINT16)(iphi_op & 0x07ff);
+		}
+	} else {
+		FPU_SetCW((UINT16)FPU_EnvRead32(addr + 0));
+		FPU_STATUSWORD = (UINT16)FPU_EnvRead32(addr + 4);
+		FPU_SetTag((UINT16)FPU_EnvRead32(addr + 8));
+		if (protected_mode) {
+			UINT32 cssel_op;
+			FPU_INSTPTR_OFFSET = FPU_EnvRead32(addr + 12);
+			cssel_op = FPU_EnvRead32(addr + 16);
+			FPU_INSTPTR_SEG = (UINT16)cssel_op;
+			FPU_LASTINSTOP = (UINT16)((cssel_op >> 16) & 0x07ff);
+			FPU_DATAPTR_OFFSET = FPU_EnvRead32(addr + 20);
+			FPU_DATAPTR_SEG = (UINT16)FPU_EnvRead32(addr + 24);
+		} else {
+			UINT32 iplo = FPU_EnvRead32(addr + 12);
+			UINT32 iphi_op = FPU_EnvRead32(addr + 16);
+			UINT32 dplo = FPU_EnvRead32(addr + 20);
+			UINT32 dphi = FPU_EnvRead32(addr + 24);
+			FPU_INSTPTR_SEG = 0;
+			FPU_INSTPTR_OFFSET = (iplo & 0xffff) | ((iphi_op >> 12) << 16);
+			FPU_DATAPTR_SEG = 0;
+			FPU_DATAPTR_OFFSET = (dplo & 0xffff) | ((dphi >> 12) << 16);
+			FPU_LASTINSTOP = (UINT16)(iphi_op & 0x07ff);
+		}
 	}
 	FPU_STAT_TOP = FP_TOP_GET();
 }
+
 static void FPU_FSAVE(UINT32 addr)
 {
 	UINT start;
 	UINT i;
 
 	FPU_FSTENV(addr);
-	start = ((CPU_INST_OP32) ? 28 : 14);
+	start = CPU_INST_OP32 ? 28 : 14;
 	for (i = 0; i < 8; i++) {
 		FPU_ST80(addr + start, FPU_ST(i));
 		start += 10;
 	}
 	FPU_FINIT();
 }
+
 static void FPU_FRSTOR(UINT32 addr)
 {
 	UINT start;
 	UINT i;
+	FPU_PTR inst;
+	FPU_PTR data;
+	UINT16 lastop;
 
 	FPU_FLDENV(addr);
-	start = ((CPU_INST_OP32) ? 28 : 14);
+	inst = FPU_INSTPTR;
+	data = FPU_DATAPTR;
+	lastop = FPU_LASTINSTOP;
+	start = CPU_INST_OP32 ? 28 : 14;
 	for (i = 0; i < 8; i++) {
 		FPU_FLD80(addr + start, FPU_ST(i));
 		start += 10;
 	}
+	/* Register-image memory reads are part of restoring state, not a new
+	 * x87 data operand, so keep the pointer restored from the environment. */
+	FPU_INSTPTR = inst;
+	FPU_DATAPTR = data;
+	FPU_LASTINSTOP = lastop;
 }
-static void FPU_FXSAVE(UINT32 addr) {
+
+static void FPU_FXSAVE(UINT32 addr)
+{
 	UINT start;
 	UINT i;
+	const FPU_PTR inst = FPU_INSTPTR;
+	const FPU_PTR data = FPU_DATAPTR;
+	const UINT16 lastop = FPU_LASTINSTOP;
 
 	FP_TOP_SET(FPU_STAT_TOP);
-	fpu_memorywrite_w(addr + 0, FPU_CTRLWORD);
-	fpu_memorywrite_w(addr + 2, FPU_STATUSWORD);
-	fpu_memorywrite_b(addr + 4, FPU_GetTag8());
+	FPU_EnvWrite16(addr + 0, FPU_CTRLWORD);
+	FPU_EnvWrite16(addr + 2, FPU_STATUSWORD);
+	FPU_EnvWrite8(addr + 4, FPU_GetTag8());
+	FPU_EnvWrite8(addr + 5, 0);
+	FPU_EnvWrite16(addr + 6, (UINT16)(lastop & 0x07ff));
+	FPU_EnvWrite32(addr + 8, inst.offset);
+	FPU_EnvWrite16(addr + 12, inst.seg);
+	FPU_EnvWrite16(addr + 14, 0);
+	FPU_EnvWrite32(addr + 16, data.offset);
+	FPU_EnvWrite16(addr + 20, data.seg);
+	FPU_EnvWrite16(addr + 22, 0);
 #ifdef USE_SSE
-	fpu_memorywrite_d(addr + 24, SSE_MXCSR);
+	FPU_EnvWrite32(addr + 24, SSE_MXCSR);
 #endif
 	start = 32;
 	for (i = 0; i < 8; i++) {
@@ -857,22 +1110,37 @@ static void FPU_FXSAVE(UINT32 addr) {
 #ifdef USE_SSE
 	start = 160;
 	for (i = 0; i < 8; i++) {
-		fpu_memorywrite_q(addr + start + 0, SSE_XMMREG(i).ul64[0]);
-		fpu_memorywrite_q(addr + start + 8, SSE_XMMREG(i).ul64[1]);
+		FPU_EnvWrite64(addr + start + 0, SSE_XMMREG(i).ul64[0]);
+		FPU_EnvWrite64(addr + start + 8, SSE_XMMREG(i).ul64[1]);
 		start += 16;
 	}
 #endif
+	FPU_INSTPTR = inst;
+	FPU_DATAPTR = data;
+	FPU_LASTINSTOP = lastop;
 }
-static void FPU_FXRSTOR(UINT32 addr) {
+
+static void FPU_FXRSTOR(UINT32 addr)
+{
 	UINT start;
 	UINT i;
+	FPU_PTR inst;
+	FPU_PTR data;
+	UINT16 lastop;
 
-	FPU_SetCW(fpu_memoryread_w(addr + 0));
-	FPU_STATUSWORD = fpu_memoryread_w(addr + 2);
-	FPU_SetTag8(fpu_memoryread_b(addr + 4));
+	FPU_SetCW(FPU_EnvRead16(addr + 0));
+	FPU_STATUSWORD = FPU_EnvRead16(addr + 2);
+	FPU_SetTag8(FPU_EnvRead8(addr + 4));
 	FPU_STAT_TOP = FP_TOP_GET();
+	lastop = (UINT16)(FPU_EnvRead16(addr + 6) & 0x07ff);
+	inst.offset = FPU_EnvRead32(addr + 8);
+	inst.seg = FPU_EnvRead16(addr + 12);
+	inst.pad = 0;
+	data.offset = FPU_EnvRead32(addr + 16);
+	data.seg = FPU_EnvRead16(addr + 20);
+	data.pad = 0;
 #ifdef USE_SSE
-	SSE_MXCSR = fpu_memoryread_d(addr + 24);
+	SSE_MXCSR = FPU_EnvRead32(addr + 24);
 #endif
 	start = 32;
 	for (i = 0; i < 8; i++) {
@@ -882,12 +1150,16 @@ static void FPU_FXRSTOR(UINT32 addr) {
 #ifdef USE_SSE
 	start = 160;
 	for (i = 0; i < 8; i++) {
-		SSE_XMMREG(i).ul64[0] = fpu_memoryread_q(addr + start + 0);
-		SSE_XMMREG(i).ul64[1] = fpu_memoryread_q(addr + start + 8);
+		SSE_XMMREG(i).ul64[0] = FPU_EnvRead64(addr + start + 0);
+		SSE_XMMREG(i).ul64[1] = FPU_EnvRead64(addr + start + 8);
 		start += 16;
 	}
 #endif
+	FPU_INSTPTR = inst;
+	FPU_DATAPTR = data;
+	FPU_LASTINSTOP = lastop;
 }
+
 void SF_FPU_FXSAVERSTOR(void) {
 	UINT32 op;
 	UINT idx, sub;
@@ -1004,6 +1276,7 @@ SF_ESC0(void)
 	
 	fpu_check_NM_EXCEPTION();
 	fpu_checkexception();
+	FPU_RecordInstructionIfNeeded(0, op);
 	if (op >= 0xc0) {
 		/* Fxxx ST(0), ST(i) */
 		switch (idx) {
@@ -1073,6 +1346,7 @@ SF_ESC1(void)
 	if(!(op < 0xc0 && idx>=4)){
 		fpu_checkexception();
 	}
+	FPU_RecordInstructionIfNeeded(1, op);
 	if (op >= 0xc0) 
 	{
 		switch (idx) {
@@ -1269,13 +1543,13 @@ SF_ESC1(void)
 			case 0x6:	/* FSIN */
 				TRACEOUT(("FSIN"));
 				FPU_STATUSWORD &= ~FP_C1_FLAG;
-				FPU_FSIN();				
+				FPU_FSIN();
 				break;
 				
 			case 0x7:	/* FCOS */
 				TRACEOUT(("FCOS"));
 				FPU_STATUSWORD &= ~FP_C1_FLAG;
-				FPU_FCOS();	
+				FPU_FCOS();
 				break;
 			}
 			break;
@@ -1310,7 +1584,7 @@ SF_ESC1(void)
 
 		case 4:	/* FLDENV */
 			TRACEOUT(("FLDENV"));
-			FPU_FLDENV(madr);		
+			FPU_FLDENV(madr);
 			break;
 
 		case 5:	/* FLDCW */
@@ -1325,7 +1599,7 @@ SF_ESC1(void)
 
 		case 7:	/* FSTCW */
 			TRACEOUT(("FSTCW/FNSTCW"));
-			fpu_memorywrite_w(madr,FPU_CTRLWORD);
+			FPU_EnvWrite16(madr, FPU_CTRLWORD);
 			break;
 
 		default:
@@ -1349,25 +1623,42 @@ SF_ESC2(void)
 	
 	fpu_check_NM_EXCEPTION();
 	fpu_checkexception();
+	FPU_RecordInstructionIfNeeded(2, op);
 	if (op >= 0xc0) {
 		/* Fxxx ST(0), ST(i) */
 		switch (idx) {
 		case 0: /* FCMOVB */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC2: FCMOVB"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FCMOVB(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		case 1: /* FCMOVE */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC2: FCMOVE"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FCMOVE(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		case 2: /* FCMOVBE */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC2: FCMOVBE"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FCMOVBE(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		case 3: /* FCMOVU */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC2: FCMOVU"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FCMOVU(FPU_STAT_TOP,FPU_ST(sub));
@@ -1413,26 +1704,43 @@ SF_ESC3(void)
 	if(!(op >= 0xc0 && idx==4)){
 		fpu_checkexception();
 	}
+	FPU_RecordInstructionIfNeeded(3, op);
 	if (op >= 0xc0) 
 	{
 		/* Fxxx ST(0), ST(i) */
 		switch (idx) {
 		case 0: /* FCMOVNB */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC3: FCMOVNB"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FCMOVNB(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		case 1: /* FCMOVNE */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC3: FCMOVNE"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FCMOVNE(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		case 2: /* FCMOVNBE */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC3: FCMOVNBE"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FCMOVNBE(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		case 3: /* FCMOVNU */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC3: FCMOVNU"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FCMOVNU(FPU_STAT_TOP,FPU_ST(sub));
@@ -1463,14 +1771,22 @@ SF_ESC3(void)
 			}
 			break;
 		case 5: /* FUCOMI */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC3: FUCOMI"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
 			FPU_FUCOMI(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		case 6: /* FCOMI */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC3: FCOMI"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
-			FPU_FCOMI(FPU_STAT_TOP,FPU_ST(sub));	
+			FPU_FCOMI(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		default:
 			break;
@@ -1487,7 +1803,7 @@ SF_ESC3(void)
 		case 1:	/* FISTTP (DWORD) */
 			{
 				signed char oldrnd = float_rounding_mode;
-				float_rounding_mode = float_round_down;
+				float_rounding_mode = float_round_to_zero;
 				FPU_FST_I32(madr);
 				float_rounding_mode = oldrnd;
 			}
@@ -1539,6 +1855,7 @@ SF_ESC4(void)
 	
 	fpu_check_NM_EXCEPTION();
 	fpu_checkexception();
+	FPU_RecordInstructionIfNeeded(4, op);
 	if (op >= 0xc0) {
 		/* Fxxx ST(i), ST(0) */
 		switch (idx) {
@@ -1555,11 +1872,11 @@ SF_ESC4(void)
 		case 2: /* FCOM */
 			TRACEOUT(("ESC4: FCOM"));
 			FPU_STATUSWORD &= ~FP_C1_FLAG;
-			FPU_FCOM(FPU_STAT_TOP,FPU_ST(sub));			
+			FPU_FCOM(FPU_STAT_TOP,FPU_ST(sub));
 			break;
 		case 3: /* FCOMP */
 			TRACEOUT(("ESC4: FCOMP"));
-			FPU_FCOM(FPU_STAT_TOP,FPU_ST(sub));	
+			FPU_FCOM(FPU_STAT_TOP,FPU_ST(sub));
 			FPU_pop();
 			break;
 		case 4:	/* FSUBR */
@@ -1608,6 +1925,7 @@ SF_ESC5(void)
 	if(op >= 0xc0 || (idx!=4 && idx!=6 && idx!=7)){
 		fpu_checkexception();
 	}
+	FPU_RecordInstructionIfNeeded(5, op);
 	if (op >= 0xc0) {
 		/* FUCOM ST(i), ST(0) */
 		/* Fxxx ST(i) */
@@ -1656,7 +1974,7 @@ SF_ESC5(void)
 		case 1:	/* FISTTP (QWORD) */
 			{
 				signed char oldrnd = float_rounding_mode;
-				float_rounding_mode = float_round_down;
+				float_rounding_mode = float_round_to_zero;
 				FPU_FST_I64(madr);
 				float_rounding_mode = oldrnd;
 			}
@@ -1707,6 +2025,7 @@ SF_ESC6(void)
 	
 	fpu_check_NM_EXCEPTION();
 	fpu_checkexception();
+	FPU_RecordInstructionIfNeeded(6, op);
 	if (op >= 0xc0) {
 		/* Fxxx ST(i), ST(0) */
 		switch (idx) {
@@ -1729,7 +2048,7 @@ SF_ESC6(void)
 			}
 			FPU_FCOM(FPU_STAT_TOP,FPU_ST(1));
 			FPU_pop(); // 下コードと合わせて2回pop
-			break;			
+			break;
 		case 4:	/* FSUBRP */
 			TRACEOUT(("FSUBRP"));
 			FPU_FSUBR(FPU_ST(sub),FPU_STAT_TOP);
@@ -1781,6 +2100,7 @@ SF_ESC7(void)
 	if(!(op >= 0xc0 && idx==4 && sub==0)){
 		fpu_checkexception();
 	}
+	FPU_RecordInstructionIfNeeded(7, op);
 	if (op >= 0xc0) {
 		/* Fxxx ST(0), ST(i) */
 		switch (idx) {
@@ -1817,13 +2137,21 @@ SF_ESC7(void)
 			}
 			break;
 		case 5: /* FUCOMIP */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC7: FUCOMIP"));
-			FPU_FUCOMI(FPU_STAT_TOP,FPU_ST(sub));	
+			FPU_FUCOMI(FPU_STAT_TOP,FPU_ST(sub));
 			FPU_pop();
 			break;
 		case 6: /* FCOMIP */
+			if (!(i386cpuid.cpu_feature & CPU_FEATURE_CMOV)) {
+				EXCEPTION(UD_EXCEPTION, 0);
+				return;
+			}
 			TRACEOUT(("ESC7: FCOMIP"));
-			FPU_FCOMI(FPU_STAT_TOP,FPU_ST(sub));	
+			FPU_FCOMI(FPU_STAT_TOP,FPU_ST(sub));
 			FPU_pop();
 			break;
 		default:
@@ -1840,7 +2168,7 @@ SF_ESC7(void)
 		case 1:	/* FISTTP (WORD) */
 			{
 				signed char oldrnd = float_rounding_mode;
-				float_rounding_mode = float_round_down;
+				float_rounding_mode = float_round_to_zero;
 				FPU_FST_I16(madr);
 				float_rounding_mode = oldrnd;
 			}

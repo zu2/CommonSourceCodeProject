@@ -1242,6 +1242,21 @@ static void PREFIXV30(_repc)(i8086_state *cpustate)		/* Opcode 0x65 */
 	PREFIXV30(repc)(cpustate, 1);
 }
 
+static void PREFIXV30(_popw)(i8086_state *cpustate)    /* Opcode 0x8f */
+{
+	unsigned ModRM = FETCH;
+	WORD tmp;
+	tmp = ReadWord(cpustate->base[SS] + cpustate->regs.w[SP]);
+	if(ModRM >= 0xc0) {
+		// http://www.textfiles.com/hamradio/v20_bug.txt
+		ICOUNT -= timing.pop_r16;
+	} else {
+		ICOUNT -= timing.pop_m16;
+		PutRMWord(ModRM,tmp);
+	}
+	cpustate->regs.w[SP] += 2;
+}
+
 static void PREFIXV30(_aam)(i8086_state *cpustate)    /* Opcode 0xd4 */
 {
 	unsigned mult = FETCH;

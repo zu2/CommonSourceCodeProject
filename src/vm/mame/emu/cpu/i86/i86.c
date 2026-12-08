@@ -288,7 +288,8 @@ static void set_irq_line(i8086_state *cpustate, int irqline, int state)
 		cpustate->irq_state = state;
 
 		/* if the IF is set, signal an interrupt */
-		if (state != CLEAR_LINE && cpustate->IF) {
+		if (state != CLEAR_LINE && cpustate->IF)
+		{
 			PREFIX(_interrupt)(cpustate, (UINT32)-1);
 			cpustate->MF = 1; /* enter native mode */
 			cpustate->irq_state = CLEAR_LINE;
@@ -367,6 +368,14 @@ static CPU_EXECUTE( i8086 )
 #endif
 	cpustate->icount -= cpustate->extra_cycles;
 	cpustate->extra_cycles = 0;
+
+	if (cpustate->TF) PREFIX(_trap)(cpustate);
+	/* if the IF is set, and an interrupt is pending, signal an interrupt */
+	if (cpustate->IF && cpustate->irq_state)
+	{
+		PREFIX(_interrupt)(cpustate, (UINT32)-1);
+		cpustate->irq_state = CLEAR_LINE;
+	}
 
 	/* run until we're out */
 	while (cpustate->icount > 0 && !cpustate->busreq)
