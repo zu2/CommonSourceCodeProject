@@ -13,7 +13,10 @@
 #include "debugger.h"
 #include "i386_dasm.h"
 #endif
-#include "np21/i386c/cpucore.h"
+#include "np21/i386c/ia32/cpu.h"
+#if defined(SUPPORT_MOVSP_IRQ_DELAY)
+#include "np21/i386c/ia32/inst_table.h"
+#endif
 #include "np21/i386c/ia32/instructions/fpu/fp.h"
 
 void I386::initialize()
@@ -26,6 +29,9 @@ void I386::initialize()
 	device_debugger->set_context_io(device_io);
 #endif
 	CPU_INITIALIZE();
+#if defined(SUPPORT_MOVSP_IRQ_DELAY)
+	insttable_set_movsp_irq_delay(1);
+#endif
 	CPU_ADRSMASK = 0x000fffff;
 	realclock = get_cpu_clocks(this);
 	nmi_pending = irq_pending = false;
@@ -239,7 +245,7 @@ void I386::reset()
 	i386cpuid.fpu_type = FPU_TYPE_SOFTFLOAT;
 //	i386cpuid.fpu_type = FPU_TYPE_DOSBOX;
 //	i386cpuid.fpu_type = FPU_TYPE_DOSBOX2;
-	fpu_initialize();
+	fpu_initialize(1);
 	
 	UINT32 PREV_CPU_ADRSMASK = CPU_ADRSMASK;
 	CPU_RESET();
@@ -816,7 +822,7 @@ void *I386::get_debugger()
 }
 #endif
 
-#define STATE_VERSION	3
+#define STATE_VERSION	4
 
 bool I386::process_state(FILEIO* state_fio, bool loading)
 {

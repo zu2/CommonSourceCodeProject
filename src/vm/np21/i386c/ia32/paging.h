@@ -139,6 +139,8 @@ UINT8 MEMCALL cpu_linear_memory_read_b(UINT32 laddr, int ucrw);
 UINT16 MEMCALL cpu_linear_memory_read_w(UINT32 laddr, int ucrw);
 UINT32 MEMCALL cpu_linear_memory_read_d(UINT32 laddr, int ucrw);
 UINT64 MEMCALL cpu_linear_memory_read_q(UINT32 laddr, int ucrw);
+REG80 MEMCALL cpu_linear_memory_read_f(UINT32 laddr, int ucrw);
+void MEMCALL cpu_linear_memory_reads(UINT32 laddr, void* dat, UINT leng, int ucrw);
 PF_UINT8 MEMCALL cpu_linear_memory_read_b_codefetch(UINT32 laddr, int ucrw);
 PF_UINT16 MEMCALL cpu_linear_memory_read_w_codefetch(UINT32 laddr, int ucrw);
 PF_UINT32 MEMCALL cpu_linear_memory_read_d_codefetch(UINT32 laddr, int ucrw);
@@ -148,6 +150,7 @@ void MEMCALL cpu_linear_memory_write_w(UINT32 laddr, UINT16 value, int ucrw);
 void MEMCALL cpu_linear_memory_write_d(UINT32 laddr, UINT32 value, int ucrw);
 void MEMCALL cpu_linear_memory_write_q(UINT32 laddr, UINT64 value, int ucrw);
 void MEMCALL cpu_linear_memory_write_f(UINT32 laddr, const REG80 *value, int ucrw);
+void MEMCALL cpu_linear_memory_writes(UINT32 laddr, void* dat, UINT leng, int ucrw);
 
 /*
  * linear address memory access function with TLB
@@ -271,6 +274,17 @@ cpu_lmemoryread_f(UINT32 laddr, int ucrw)
 	return cpu_linear_memory_read_f(laddr, ucrw);
 }
 
+STATIC_INLINE void
+cpu_lmemoryreads(UINT32 laddr, void* dat, UINT leng, int ucrw)
+{
+	if (!CPU_STAT_PAGING) {
+		memp_reads(laddr, dat, leng);
+	}
+	else {
+		cpu_linear_memory_reads(laddr, dat, leng, ucrw);
+	}
+}
+
 /* write */
 STATIC_INLINE void MEMCALL
 cpu_lmemorywrite_b(UINT32 laddr, UINT8 value, int ucrw)
@@ -328,6 +342,17 @@ cpu_lmemorywrite_f(UINT32 laddr, const REG80 *value, int ucrw)
 	cpu_linear_memory_write_f(laddr, value, ucrw);
 }
 
+STATIC_INLINE void
+cpu_lmemorywrites(UINT32 laddr, void* dat, UINT leng, int ucrw)
+{
+	if (!CPU_STAT_PAGING) {
+		memp_writes(laddr, dat, leng);
+	}
+	else {
+		cpu_linear_memory_writes(laddr, dat, leng, ucrw);
+	}
+}
+
 
 /*
  * linear address memory access with superviser mode
@@ -350,6 +375,9 @@ cpu_lmemorywrite_f(UINT32 laddr, const REG80 *value, int ucrw)
  */
 void MEMCALL cpu_memory_access_la_region(UINT32 address, UINT length, int ucrw, UINT8 *data);
 UINT32 MEMCALL laddr2paddr(UINT32 laddr, int ucrw);
+#if defined(USE_CPU_BULKREP)
+UINT8 * MEMCALL cpu_lmemory_get_direct_host_ptr(UINT32 laddr, UINT leng, int ucrw);
+#endif
 
 STATIC_INLINE UINT32 MEMCALL
 laddr_to_paddr(UINT32 laddr, int ucrw)
@@ -365,6 +393,7 @@ laddr_to_paddr(UINT32 laddr, int ucrw)
  */
 struct tlb_entry;
 void tlb_init(void);
+void MEMCALL tlb_update_access_flags(void);
 void MEMCALL tlb_flush();
 void MEMCALL tlb_flush_all();
 void MEMCALL tlb_flush_page(UINT32 laddr);

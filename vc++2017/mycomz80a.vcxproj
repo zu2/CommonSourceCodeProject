@@ -348,6 +348,24 @@
     <ClCompile Include="..\src\win32\osd_screen.cpp" />
     <ClCompile Include="..\src\win32\osd_sound.cpp" />
     <ClCompile Include="..\src\win32\winmain.cpp" />
+    <ClCompile Include="..\src\zlib\adler32.c" />
+    <ClCompile Include="..\src\zlib\compress.c" />
+    <ClCompile Include="..\src\zlib\crc32.c" />
+    <ClCompile Include="..\src\zlib\deflate.c" />
+    <ClCompile Include="..\src\zlib\gzclose.c" />
+    <ClCompile Include="..\src\zlib\gzlib.c" />
+    <ClCompile Include="..\src\zlib\gzread.c" />
+    <ClCompile Include="..\src\zlib\gzwrite.c" />
+    <ClCompile Include="..\src\zlib\infback.c" />
+    <ClCompile Include="..\src\zlib\inffast.c" />
+    <ClCompile Include="..\src\zlib\inflate.c" />
+    <ClCompile Include="..\src\zlib\inftrees.c" />
+    <ClCompile Include="..\src\zlib\minizip\ioapi.c" />
+    <ClCompile Include="..\src\zlib\minizip\unzip.c" />
+    <ClCompile Include="..\src\zlib\minizip\zip.c" />
+    <ClCompile Include="..\src\zlib\trees.c" />
+    <ClCompile Include="..\src\zlib\uncompr.c" />
+    <ClCompile Include="..\src\zlib\zutil.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\common.h" />
@@ -376,6 +394,23 @@
     <ClInclude Include="..\src\vm\vm_template.h" />
     <ClInclude Include="..\src\vm\z80.h" />
     <ClInclude Include="..\src\win32\osd.h" />
+    <ClInclude Include="..\src\zlib\crc32.h" />
+    <ClInclude Include="..\src\zlib\deflate.h" />
+    <ClInclude Include="..\src\zlib\gzguts.h" />
+    <ClInclude Include="..\src\zlib\inffast.h" />
+    <ClInclude Include="..\src\zlib\inffixed.h" />
+    <ClInclude Include="..\src\zlib\inflate.h" />
+    <ClInclude Include="..\src\zlib\inftrees.h" />
+    <ClInclude Include="..\src\zlib\minizip\crypt.h" />
+    <ClInclude Include="..\src\zlib\minizip\ints.h" />
+    <ClInclude Include="..\src\zlib\minizip\ioapi.h" />
+    <ClInclude Include="..\src\zlib\minizip\skipset.h" />
+    <ClInclude Include="..\src\zlib\minizip\unzip.h" />
+    <ClInclude Include="..\src\zlib\minizip\zip.h" />
+    <ClInclude Include="..\src\zlib\trees.h" />
+    <ClInclude Include="..\src\zlib\zconf.h" />
+    <ClInclude Include="..\src\zlib\zlib.h" />
+    <ClInclude Include="..\src\zlib\zutil.h" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="..\src\res\indicator\access_green.bmp" />

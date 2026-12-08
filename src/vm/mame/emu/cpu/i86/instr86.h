@@ -212,6 +212,7 @@ static void PREFIX86(_rotshft_bcl)(i8086_state *cpustate);
 static void PREFIX86(_rotshft_wcl)(i8086_state *cpustate);
 static void PREFIX86(_aam)(i8086_state *cpustate);
 static void PREFIX86(_aad)(i8086_state *cpustate);
+static void PREFIX86(_salc)(i8086_state *cpustate);
 static void PREFIX86(_xlat)(i8086_state *cpustate);
 static void PREFIX86(_escape)(i8086_state *cpustate);
 static void PREFIX86(_loopne)(i8086_state *cpustate);

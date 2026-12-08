@@ -305,9 +305,10 @@ static void i80286_switch_task(i80286_state *cpustate, UINT16 ntask, int type)
 
 	if (type == CALL) cpustate->flags |= 0x4000;
 	cpustate->msw |= 8;
+	// Docs explicitly say SS is loaded first.  Why?  Because the DPL
+	// of the TSS is compared to the DPL of SS which is CPL
 	i80286_data_descriptor_full(cpustate, SS, ntss[TSS_SS], RPL(ntss[TSS_CS]), TRAP(INVALID_TSS,IDXTBL(ntss[TSS_SS])), 0, 0);
 
-	cpustate->sregs[CS] = IDXTBL(cpustate->sregs[CS]) | RPL(ntss[TSS_CS]);  // fixme
 	try {
 		i80286_code_descriptor(cpustate, ntss[TSS_CS], ntss[TSS_IP], 0);
 	} catch(UINT32 e) {
@@ -316,8 +317,8 @@ static void i80286_switch_task(i80286_state *cpustate, UINT16 ntask, int type)
 		throw e;
 	}
 
-	i80286_data_descriptor_full(cpustate, ES, ntss[TSS_ES], RPL(ntss[TSS_CS]), TRAP(INVALID_TSS,IDXTBL(ntss[TSS_ES])), 0, 0);
-	i80286_data_descriptor_full(cpustate, DS, ntss[TSS_DS], RPL(ntss[TSS_CS]), TRAP(INVALID_TSS,IDXTBL(ntss[TSS_DS])), 0, 0);
+	i80286_data_descriptor_full(cpustate, ES, ntss[TSS_ES], CPL, TRAP(INVALID_TSS,IDXTBL(ntss[TSS_ES])), 0, 0);
+	i80286_data_descriptor_full(cpustate, DS, ntss[TSS_DS], CPL, TRAP(INVALID_TSS,IDXTBL(ntss[TSS_DS])), 0, 0);
 }
 
 static void i80286_code_descriptor(i80286_state *cpustate, UINT16 selector, UINT16 offset, int gate)
@@ -388,10 +389,10 @@ static void i80286_code_descriptor(i80286_state *cpustate, UINT16 selector, UINT
 					PUSH(oldsp);
 					for (i = GATECNT(desc)-1; i >= 0; i--)
 						PUSH(ReadWord(oldstk+(i*2)));
-				} else i80286_check_permission(cpustate, SS, cpustate->regs.w[SP]-4, 4, I80286_READ);
+				} else i80286_check_permission(cpustate, SS, (UINT16)(cpustate->regs.w[SP]-4), 4, I80286_READ);
 				SET_ACC(gatedesc);
 				WriteWord(addr+4, gatedesc[2]);
-				cpustate->sregs[CS]=IDXTBL(gatesel) | DPL(r);
+				cpustate->sregs[CS]=IDXTBL(gatesel) | DPL(CONF(r) ? cpustate->sregs[CS] : r);
 				cpustate->limit[CS]=LIMIT(gatedesc);
 				cpustate->base[CS]=BASE(gatedesc);
 				cpustate->rights[CS]=RIGHTS(gatedesc);
@@ -421,11 +422,12 @@ static void i80286_code_descriptor(i80286_state *cpustate, UINT16 selector, UINT
 	}
 }
 
-static void i80286_interrupt_descriptor(i80286_state *cpustate,UINT16 number, int hwint, int error)
+static void i80286_interrupt_descriptor(i80286_state *cpustate, UINT16 number, int hwint, int error)
 {
 	UINT16 desc[3], gatedesc[3]={0,0,0}, gatesel;
 	UINT8 r;
 	UINT32 addr;
+	hwint = hwint ? 1 : 0;
 
 	if(!PM) {
 		PREFIX86(_interrupt)(cpustate, number);
@@ -433,34 +435,38 @@ static void i80286_interrupt_descriptor(i80286_state *cpustate,UINT16 number, in
 	}
 
 	if ((number<<3)>=cpustate->idtr.limit)
-		throw TRAP(GENERAL_PROTECTION_FAULT,(number*8+2+(hwint&&1)));
+		throw TRAP(GENERAL_PROTECTION_FAULT,(number*8+2+hwint));
 
 	desc[0] = ReadWord(cpustate->idtr.base+(number<<3));
 	desc[1] = ReadWord(cpustate->idtr.base+(number<<3)+2);
 	desc[2] = ReadWord(cpustate->idtr.base+(number<<3)+4);
 	r = RIGHTS(desc);
-	if (!hwint && (DPL(r)<CPL)) throw TRAP(GENERAL_PROTECTION_FAULT,(number*8+2+(hwint&&1)));
-	if (!PRES(r)) throw TRAP(SEG_NOT_PRESENT,(number*8+2+(hwint&&1)));
+	if (!hwint && (DPL(r)<CPL)) throw TRAP(GENERAL_PROTECTION_FAULT,(number*8+2+hwint));
+	if (!PRES(r)) throw TRAP(SEG_NOT_PRESENT,(number*8+2+hwint));
 	gatesel = GATESEL(desc);
 
 	switch (GATE(r)) {
 	case TASKGATE:
-		i80286_switch_task(cpustate, gatesel, CALL);
+		try {
+			i80286_switch_task(cpustate, gatesel, CALL);
+		} catch (UINT32 e) {
+			throw e + hwint;
+		}
 		if((hwint == 1) && (error != -1)) PUSH(error);
 		i80286_load_flags(cpustate, cpustate->flags, CPL);
 		break;
 	case INTGATE:
 	case TRAPGATE:
 		if ((addr = i80286_selector_address(cpustate,gatesel)) == -1)
-			throw TRAP(GENERAL_PROTECTION_FAULT,(IDXTBL(gatesel)+(hwint&&1)));
+			throw TRAP(GENERAL_PROTECTION_FAULT,(IDXTBL(gatesel)+hwint));
 		gatedesc[0] = ReadWord(addr);
 		gatedesc[1] = ReadWord(addr+2);
 		gatedesc[2] = ReadWord(addr+4);
 		r = RIGHTS(gatedesc);
-		if (!CODE(r) || !SEGDESC(r)) throw TRAP(GENERAL_PROTECTION_FAULT,(IDXTBL(gatesel)+(hwint&&1)));
-		if (DPL(r)>CPL) throw TRAP(GENERAL_PROTECTION_FAULT,(IDXTBL(gatesel)+(hwint&&1)));
-		if (!PRES(r)) throw TRAP(SEG_NOT_PRESENT,(IDXTBL(gatesel)+(hwint&&1)));
-		if (GATEOFF(desc) > LIMIT(gatedesc)) throw TRAP(GENERAL_PROTECTION_FAULT,(int)(hwint&&1));
+		if (!CODE(r) || !SEGDESC(r)) throw TRAP(GENERAL_PROTECTION_FAULT,(IDXTBL(gatesel)+hwint));
+		if (DPL(r)>CPL) throw TRAP(GENERAL_PROTECTION_FAULT,(IDXTBL(gatesel)+hwint));
+		if (!PRES(r)) throw TRAP(SEG_NOT_PRESENT,(IDXTBL(gatesel)+hwint));
+		if (GATEOFF(desc) > LIMIT(gatedesc)) throw TRAP(GENERAL_PROTECTION_FAULT,hwint);
 
 		if (!CONF(r)&&(DPL(r)<CPL)) {  // inner call
 			UINT16 tss_ss, tss_sp, oldss, oldsp;
@@ -469,18 +475,18 @@ static void i80286_interrupt_descriptor(i80286_state *cpustate,UINT16 number, in
 
 			oldss = cpustate->sregs[SS];
 			oldsp = cpustate->regs.w[SP];
-			i80286_data_descriptor_full(cpustate, SS, tss_ss, DPL(r), TRAP(INVALID_TSS,(IDXTBL(tss_ss)+(hwint&&1))), tss_sp-((error != -1)?12:10), (error != -1)?12:10);
+			i80286_data_descriptor_full(cpustate, SS, tss_ss, DPL(r), TRAP(INVALID_TSS,(IDXTBL(tss_ss)+hwint)), tss_sp-((error != -1)?12:10), (error != -1)?12:10);
 			cpustate->regs.w[SP] = tss_sp;
 			PUSH(oldss);
 			PUSH(oldsp);
-		} else i80286_check_permission(cpustate, SS, cpustate->regs.w[SP]-((error != -1)?8:6), (error != -1)?8:6, I80286_READ);
+		} else i80286_check_permission(cpustate, SS, (UINT16)(cpustate->regs.w[SP]-((error != -1)?8:6)), (error != -1)?8:6, I80286_READ);
 		SET_ACC(gatedesc);
 		WriteWord(addr+4, gatedesc[2]);
 		PREFIX(_pushf(cpustate));
 		PUSH(cpustate->sregs[CS]);
 		PUSH(cpustate->pc-cpustate->base[CS]);
 		if((hwint == 1) && (error != -1)) PUSH(error);
-		cpustate->sregs[CS]=IDXTBL(gatesel) | DPL(r);
+		cpustate->sregs[CS]=IDXTBL(gatesel) | DPL(CONF(r) ? cpustate->sregs[CS] : r);
 		cpustate->limit[CS]=LIMIT(gatedesc);
 		cpustate->base[CS]=BASE(gatedesc);
 		cpustate->rights[CS]=RIGHTS(gatedesc);
@@ -491,7 +497,7 @@ static void i80286_interrupt_descriptor(i80286_state *cpustate,UINT16 number, in
 		CHANGE_PC(cpustate->pc);
 		break;
 	default:
-		throw TRAP(GENERAL_PROTECTION_FAULT,(number*8+2+(hwint&&1)));
+		throw TRAP(GENERAL_PROTECTION_FAULT,(number*8+2+hwint));
 	}
 }
 
@@ -582,6 +588,7 @@ static void PREFIX286(_0fpre)(i8086_state *cpustate)
 		/* lgdt, lldt in protected mode privilege level 0 required else common protection
 		   failure 0xd */
 		ModRM = FETCHOP;
+		if ((ModRM>=0xc0) && (ModRM<0xe0)) throw TRAP(ILLEGAL_INSTRUCTION,-1);
 		switch (ModRM&0x38) {
 		case 0: /* sgdt */
 			PutRMWord(ModRM,cpustate->gdtr.limit);
@@ -609,7 +616,6 @@ static void PREFIX286(_0fpre)(i8086_state *cpustate)
 		case 0x30: /* lmsw */
 			if (PM&&(CPL!=0)) throw TRAP(GENERAL_PROTECTION_FAULT,0);
 			msw = GetRMWord(ModRM);
-			if (!PM&&(msw&1)) cpustate->sregs[CS] = IDX(cpustate->sregs[CS]); // cheat and set cpl to 0
 			cpustate->msw=(cpustate->msw&1)|msw;
 			break;
 		default:
@@ -686,11 +692,11 @@ static void PREFIX286(_0fpre)(i8086_state *cpustate)
 #undef LOADDESC
 // void cast supresses warning
 #define LOADDESC(addr, reg, r) { desc[1] = ReadWord(addr); desc[2] = ReadWord(addr+2); desc[0] = ReadWord(addr+4); \
-				cpustate->reg.base = BASE(desc); (void)(r); cpustate->reg.limit = LIMIT(desc); }
-		LOADDESC(0x84e, gdtr, 1);
-		LOADDESC(0x854, ldtr, cpustate->ldtr.rights = RIGHTS(desc));
-		LOADDESC(0x85a, idtr, 1);
-		LOADDESC(0x860, tr,  cpustate->tr.rights = RIGHTS(desc));
+				reg.base = BASE(desc); (void)(r); reg.limit = LIMIT(desc); }
+		LOADDESC(0x84e, cpustate->gdtr, 1);
+		LOADDESC(0x854, cpustate->ldtr, cpustate->ldtr.rights = RIGHTS(desc));
+		LOADDESC(0x85a, cpustate->idtr, 1);
+		LOADDESC(0x860, cpustate->tr,  cpustate->tr.rights = RIGHTS(desc));
 #undef LOADDESC
 		cpustate->pc = (cpustate->pc + cpustate->base[CS]) & AMASK;
 		CHANGE_PC(cpustate->pc);
@@ -726,6 +732,7 @@ static void PREFIX286(_arpl)(i8086_state *cpustate) /* 0x63 */
 static void i80286_load_flags(i8086_state *cpustate, UINT16 flags, int cpl)
 {
 	cpustate->flags = CompressFlags();
+	flags &= ~0x8000;
 	if(PM && cpl) {
 		UINT16 mask = 0x3000;
 		if(cpl>IOPL) mask |= 0x200;
@@ -735,13 +742,6 @@ static void i80286_load_flags(i8086_state *cpustate, UINT16 flags, int cpl)
 	else if(!PM) (flags &= ~0xf000);
 	ExpandFlags(flags);
 	cpustate->flags = flags;
-
-	if (cpustate->TF) PREFIX(_trap)(cpustate);
-	/* if the IF is set, and an interrupt is pending, signal an interrupt */
-	if (cpustate->IF && cpustate->irq_state) {
-		i80286_interrupt_descriptor(cpustate, cpustate->pic->get_intr_ack(), 2, -1);
-		cpustate->irq_state = CLEAR_LINE;
-	}
 }
 
 static void PREFIX286(_popf)(i8086_state *cpustate)

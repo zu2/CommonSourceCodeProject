@@ -1278,7 +1278,14 @@ static void I386OP(repeat)(i386_state *cpustate, int invert_flag)
 			count = --REG32(ECX);
 		else
 			count = --REG16(CX);
-		if (cpustate->cycles <= 0)
+		if (count && cpustate->TF && (!flag || (invert_flag ? !*flag : *flag)))
+		{
+			// single-step trap after each iteration, return to the string instruction
+			cpustate->eip = cpustate->prev_eip;
+			CHANGE_PC(cpustate,cpustate->eip);
+			return;
+		}
+		if (count && (cpustate->cycles <= 0))
 			goto outofcycles;
 	}
 	while( count && (!flag || (invert_flag ? !*flag : *flag)) );
@@ -2374,6 +2381,12 @@ static void I386OP(into)(i386_state *cpustate)              // Opcode 0xce
 static UINT32 i386_escape_ea;   // hack around GCC 4.6 error because we need the side effects of GetEA()
 static void I386OP(escape)(i386_state *cpustate)            // Opcodes 0xd8 - 0xdf
 {
+	// with no coprocessor, TS or EM set traps
+	if(cpustate->cr[0] & (CR0_TS | CR0_EM))
+	{
+		i386_trap(cpustate, FAULT_NM, 0);
+		return;
+	}
 	UINT8 modrm = FETCH(cpustate);
 	if(modrm < 0xc0)
 	{

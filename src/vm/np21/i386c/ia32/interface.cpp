@@ -33,11 +33,7 @@
 //#include "bios/bios.h"
 
 #include "instructions/fpu/fp.h"
-
-#if defined(SUPPORT_IA32_HAXM)
-#include "i386hax/haxfunc.h"
-#include "i386hax/haxcore.h"
-#endif
+#include "inst_table.h"
 
 void
 ia32_initreg(void)
@@ -46,7 +42,11 @@ ia32_initreg(void)
 
 	CPU_STATSAVE.cpu_inst_default.seg_base = (UINT32)-1;
 
-	CPU_EDX = (CPU_FAMILY << 8) | (CPU_MODEL << 4) | CPU_STEPPING;
+	CPU_EDX = (((i386cpuid.cpu_family >> 4) & 0xff) << 20) |
+			  (((i386cpuid.cpu_model >> 4) & 0xf) << 16) |
+			  ((i386cpuid.cpu_family & 0xf) << 8) |
+			  ((i386cpuid.cpu_model & 0xf) << 4) |
+			  (i386cpuid.cpu_stepping & 0xf);
 	CPU_EFLAG = 2;
 	CPU_CR0 = CPU_CR0_CD | CPU_CR0_NW;
 #if defined(USE_FPU)
@@ -85,9 +85,11 @@ ia32_initreg(void)
 	CPU_STAT_CS_BASE = 0xffff0000;
 	CPU_EIP = 0xfff0;
 	CPU_ADRSMASK = 0x000fffff;
+//	CPU_ADRSMASK = ~0;
 
 	tlb_init();
-	fpu_initialize();
+	insttable_set_cpu_features();
+	fpu_initialize(1);
 
 #if defined(USE_CPU_EIPMASK)
 	CPU_EIPMASK = CPU_STATSAVE.cpu_inst_default.op_32 ? 0xffffffff : 0xffff;
@@ -115,8 +117,13 @@ ia32shut(void)
 void
 ia32a20enable(BOOL enable)
 {
+	UINT32 newmask = (enable)?0xffffffff:0x00ffffff;
+//	UINT32 newmask = (enable) ? (~0) : (~(1 << 20));
 
-	CPU_ADRSMASK = (enable)?0xffffffff:0x00ffffff;
+	if (CPU_ADRSMASK != newmask) {
+		CPU_ADRSMASK = newmask;
+		tlb_flush_all();
+	}
 }
 
 //#pragma optimize("", off)
@@ -223,20 +230,6 @@ ia32_interrupt(int vect, int soft)
 {
 
 //	TRACEOUT(("int (%x, %x) PE=%d VM=%d",  vect, soft, CPU_STAT_PM, CPU_STAT_VM86));
-#if defined(SUPPORT_IA32_HAXM)
-	if(np2hax.enable && !np2hax.emumode && np2hax.hVCPUDevice){
-		np2haxcore.hltflag = 0;
-		if(!soft){
-			HAX_TUNNEL *tunnel;
-			tunnel = (HAX_TUNNEL*)np2hax.tunnel.va;
-			if(np2haxstat.irq_reqidx_end - np2haxstat.irq_reqidx_cur < 250){
-				np2haxstat.irq_req[np2haxstat.irq_reqidx_end] = vect;
-				np2haxstat.irq_reqidx_end++;
-			}
-			//i386haxfunc_vcpu_interrupt(vect);
-		}
-	}else
-#endif
 	{
 		if (!soft) {
 			INTERRUPT(vect, INTR_TYPE_EXTINTR);
@@ -310,39 +303,3 @@ ia32_printf(const char *str, ...)
 
 	msgbox("ia32_printf", buf);
 }
-
-
-/*
- * bios call interface
- */
-#if 0
-void
-ia32_bioscall(void)
-{
-	UINT32 adrs;
-
-	if (!CPU_STAT_PM || CPU_STAT_VM86) {
-#if 1
-		adrs = CPU_PREV_EIP + (CPU_CS << 4);
-#else
-		adrs = CPU_PREV_EIP + CPU_STAT_CS_BASE;
-#endif
-		if ((adrs >= 0xf8000) && (adrs < 0x100000)) {
-			if (biosfunc(adrs)) {
-				/* Nothing to do */
-			}
-			LOAD_SEGREG(CPU_ES_INDEX, CPU_ES);
-			LOAD_SEGREG(CPU_CS_INDEX, CPU_CS);
-			LOAD_SEGREG(CPU_SS_INDEX, CPU_SS);
-			LOAD_SEGREG(CPU_DS_INDEX, CPU_DS);
-		}
-	}else{
-#ifdef SUPPORT_PCI
-		adrs = CPU_EIP;
-		if (bios32func(adrs)) {
-			/* Nothing to do */
-		}
-#endif
-	}
-}
-#endif

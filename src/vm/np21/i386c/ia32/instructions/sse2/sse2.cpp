@@ -50,7 +50,9 @@ static void trace_fmt_ex(const char *fmt, ...)
 #include <math.h>
 #include <float.h>
 
-#define isnan(x) (_isnan(x))
+#if defined(_MSC_VER) && _MSC_VER < 1800
+#define isnan _isnan
+#endif
 
 #include "../../cpu.h"
 #include "../../ia32.mcr"
@@ -850,11 +852,11 @@ void SSE2_MOVMSKPD(void)
 	data1 = CPU_REG32_B53(op);
 	if ((op) >= 0xc0) {
 		data2 = (UINT32*)(&(FPU_STAT.xmm_reg[sub]));
+		*data1 = ((data2[1] >> 31) & 0x1)|
+				 ((data2[3] >> 30) & 0x2);
 	} else {
 		EXCEPTION(UD_EXCEPTION, 0);
 	}
-	*data1 = ((data2[1] >> 31) & 0x1)|
-			 ((data2[3] >> 30) & 0x2);
 	TRACEOUT(("SSE2_MOVMSKPD"));
 }
 void SSE2_MOVSDmem2xmm(void)
@@ -1648,11 +1650,11 @@ void SSE2_PEXTRW(void)
 	data1 = (UINT32*)CPU_REG32_B53(op);
 	if ((op) >= 0xc0) {
 		data2 = (UINT16*)(&(FPU_STAT.xmm_reg[sub]));
+		GET_MODRM_PCBYTE((imm8));
+		*data1 = (UINT32)data2[imm8 & 0x7];
 	} else {
 		EXCEPTION(UD_EXCEPTION, 0);
 	}
-	GET_MODRM_PCBYTE((imm8));
-	*data1 = (UINT32)data2[imm8 & 0x7];
 	TRACEOUT(("SSE2_PEXTRW"));
 }
 void SSE2_PINSRW(void)
@@ -1765,25 +1767,25 @@ void SSE2_PMOVMSKB(void)
 	data1 = (UINT32*)CPU_REG32_B53(op);
 	if ((op) >= 0xc0) {
 		data2 = (UINT8*)(&(FPU_STAT.reg[sub]));
+		*data1 = ((UINT32)(data2[0] >> 7) & 0x1 )|
+				 ((UINT32)(data2[1] >> 6) & 0x2 )|
+				 ((UINT32)(data2[2] >> 5) & 0x4 )|
+				 ((UINT32)(data2[3] >> 4) & 0x8 )|
+				 ((UINT32)(data2[4] >> 3) & 0x10)|
+				 ((UINT32)(data2[5] >> 2) & 0x20)|
+				 ((UINT32)(data2[6] >> 1) & 0x40)|
+				 ((UINT32)(data2[7] >> 0) & 0x80)|
+				 (((UINT32)(data2[8] >> 7) & 0x1 ) << 8)|
+				 (((UINT32)(data2[9] >> 6) & 0x2 ) << 8)|
+				 (((UINT32)(data2[10]>> 5) & 0x4 ) << 8)|
+				 (((UINT32)(data2[11]>> 4) & 0x8 ) << 8)|
+				 (((UINT32)(data2[12]>> 3) & 0x10) << 8)|
+				 (((UINT32)(data2[13]>> 2) & 0x20) << 8)|
+				 (((UINT32)(data2[14]>> 1) & 0x40) << 8)|
+				 (((UINT32)(data2[15]>> 0) & 0x80) << 8);
 	} else {
 		EXCEPTION(UD_EXCEPTION, 0);
 	}
-	*data1 = ((UINT32)(data2[0] >> 7) & 0x1 )|
-			 ((UINT32)(data2[1] >> 6) & 0x2 )|
-			 ((UINT32)(data2[2] >> 5) & 0x4 )|
-			 ((UINT32)(data2[3] >> 4) & 0x8 )|
-			 ((UINT32)(data2[4] >> 3) & 0x10)|
-			 ((UINT32)(data2[5] >> 2) & 0x20)|
-			 ((UINT32)(data2[6] >> 1) & 0x40)|
-			 ((UINT32)(data2[7] >> 0) & 0x80)|
-			 (((UINT32)(data2[8] >> 7) & 0x1 ) << 8)|
-			 (((UINT32)(data2[9] >> 6) & 0x2 ) << 8)|
-			 (((UINT32)(data2[10]>> 5) & 0x4 ) << 8)|
-			 (((UINT32)(data2[11]>> 4) & 0x8 ) << 8)|
-			 (((UINT32)(data2[12]>> 3) & 0x10) << 8)|
-			 (((UINT32)(data2[13]>> 2) & 0x20) << 8)|
-			 (((UINT32)(data2[14]>> 1) & 0x40) << 8)|
-			 (((UINT32)(data2[15]>> 0) & 0x80) << 8);
 	TRACEOUT(("SSE2_PMOVMSKB"));
 }
 void SSE2_PMULHUW(void)
@@ -2778,11 +2780,6 @@ void SSE2_MOVNTI(void)
 	UINT idx, sub;
 	UINT32 *data1;
 
-	// SSE2なしならUD(無効オペコード例外)を発生させる
-	if (!(i386cpuid.cpu_feature & CPU_FEATURE_SSE2))
-	{
-		EXCEPTION(UD_EXCEPTION, 0);
-	}
 	CPU_SSE2WORKCLOCK;
 	GET_MODRM_PCBYTE((op));
 	idx = (op >> 3) & 7;
@@ -3255,18 +3252,6 @@ void SSE2_PSHUFHW(void)
 	EXCEPTION(UD_EXCEPTION, 0);
 }
 void SSE2_PSHUFD(void)
-{
-	EXCEPTION(UD_EXCEPTION, 0);
-}
-void SSE2_PSxxWimm(void)
-{
-	EXCEPTION(UD_EXCEPTION, 0);
-}
-void SSE2_PSxxDimm(void)
-{
-	EXCEPTION(UD_EXCEPTION, 0);
-}
-void SSE2_PSxxQimm(void)
 {
 	EXCEPTION(UD_EXCEPTION, 0);
 }

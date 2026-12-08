@@ -6,8 +6,12 @@
 #define __I386_H__
 
 //#include "i386.h"
+#ifdef SUPPORT_FPU_SOFTFLOAT3
+#include "../../../lib/softfloat3/source/include/softfloat.h"
+#else
 #include "../../../lib/softfloat/milieu.h"
 #include "../../../lib/softfloat/softfloat.h"
+#endif
 #include "../vtlb.h"
 
 #include <math.h>
@@ -544,12 +548,17 @@ struct i386_state
 	int cpuid_max_input_value_eax; // Highest CPUID standard function available
 	UINT32 cpuid_id0, cpuid_id1, cpuid_id2;
 	UINT32 cpu_version;
+	UINT32 brand_id;
 	UINT32 feature_flags;
 	UINT64 tsc;
 	UINT64 perfctr[2];
 
 	// FPU
+#ifdef SUPPORT_FPU_SOFTFLOAT3
+	extFloat80_t x87_reg[8];
+#else
 	floatx80 x87_reg[8];
+#endif
 
 	UINT16 x87_cw;
 	UINT16 x87_sw;
@@ -662,7 +671,11 @@ extern int x87_mf_fault(i386_state *cpustate);
 #define SetSZPF16(x)        {cpustate->ZF = ((UINT16)(x)==0);  cpustate->SF = ((x)&0x8000) ? 1 : 0; cpustate->PF = i386_parity_table[x & 0xFF]; }
 #define SetSZPF32(x)        {cpustate->ZF = ((UINT32)(x)==0);  cpustate->SF = ((x)&0x80000000) ? 1 : 0; cpustate->PF = i386_parity_table[x & 0xFF]; }
 
+#ifdef SUPPORT_FPU_SOFTFLOAT3
+#define MMX(n)              (*((MMX_REG *)(&cpustate->x87_reg[(n)].signif)))
+#else
 #define MMX(n)              (*((MMX_REG *)(&cpustate->x87_reg[(n)].low)))
+#endif
 #define XMM(n)              cpustate->sse_reg[(n)]
 
 /***********************************************************************************/

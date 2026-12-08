@@ -2744,8 +2744,8 @@ void update_status_bar(HINSTANCE hInstance, LPDRAWITEMSTRUCT lpDrawItem)
 			#endif
 			#ifdef USE_LED_DEVICE
 				for(int i = 0; i < USE_LED_DEVICE; i++) {
-					TextOut(lpDrawItem->hDC, draw_left, text_top, led_device_caption[i], _tcslen(led_device_caption[i]));
-					GetTextExtentPoint32(lpDrawItem->hDC, led_device_caption[i], _tcslen(led_device_caption[i]), &size);
+					TextOut(lpDrawItem->hDC, draw_left, text_top, led_device_caption[i], (int)_tcslen(led_device_caption[i]));
+					GetTextExtentPoint32(lpDrawItem->hDC, led_device_caption[i], (int)_tcslen(led_device_caption[i]), &size);
 					draw_left += size.cx + 4;
 					int idx = (emu->get_led_status() >> i) & 1;
 					SelectObject(hdcMem, hBitmap[idx]);
@@ -4054,7 +4054,7 @@ void create_buttons(HWND hWnd)
 		                          WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW/*(_tcsstr(vm_buttons[i].caption, _T("\n")) ? BS_MULTILINE : 0)*/,
 		                          vm_buttons[i].x, vm_buttons[i].y,
 		                          vm_buttons[i].width, vm_buttons[i].height,
-		                          hWnd, (HMENU)(ID_BUTTON + i), (HINSTANCE)GetModuleHandle(0), NULL);
+		                          hWnd, (HMENU)INT_PTR(ID_BUTTON + i), (HINSTANCE)GetModuleHandle(0), NULL);
 #ifdef _M_AMD64
 		ButtonOldProc[i] = (WNDPROC)GetWindowLongPtr(hButton[i], GWLP_WNDPROC);
 		SetWindowLongPtr(hButton[i], GWLP_WNDPROC, (LONG_PTR)ButtonSubProc);

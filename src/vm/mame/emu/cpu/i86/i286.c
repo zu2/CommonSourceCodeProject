@@ -270,7 +270,8 @@ static void set_irq_line(i80286_state *cpustate, int irqline, int state)
 			cpustate->nmi_state = state;
 
 			/* on a rising edge, signal the NMI */
-			if (state != CLEAR_LINE) {
+			if (state != CLEAR_LINE)
+			{
 				i80286_interrupt_descriptor(cpustate, I8086_NMI_INT_VECTOR, 2, -1);
 				cpustate->nmi_state = CLEAR_LINE;
 			}
@@ -280,7 +281,8 @@ static void set_irq_line(i80286_state *cpustate, int irqline, int state)
 			cpustate->irq_state = state;
 
 			/* if the IF is set, signal an interrupt */
-			if (state != CLEAR_LINE && cpustate->IF) {
+			if (state != CLEAR_LINE && cpustate->IF)
+			{
 				i80286_interrupt_descriptor(cpustate, cpustate->pic->get_intr_ack(), 2, -1);
 				cpustate->irq_state = CLEAR_LINE;
 			}
@@ -347,6 +349,14 @@ static CPU_EXECUTE( i80286 )
 #endif
 	cpustate->icount -= cpustate->extra_cycles;
 	cpustate->extra_cycles = 0;
+
+	if (cpustate->TF) PREFIX(_trap)(cpustate);
+	/* if the IF is set, and an interrupt is pending, signal an interrupt */
+	if (cpustate->IF && cpustate->irq_state)
+	{
+		i80286_interrupt_descriptor(cpustate, cpustate->pic->get_intr_ack(), 2, -1);
+		cpustate->irq_state = CLEAR_LINE;
+	}
 
 	/* run until we're out */
 	while(cpustate->icount > 0 && !cpustate->busreq)

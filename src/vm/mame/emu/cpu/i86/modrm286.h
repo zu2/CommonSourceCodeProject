@@ -28,10 +28,10 @@ static struct
 	}                                                                                                   \
 }
 
-#define GetnextRMWord                                                                                                                   \
-	(                                                                                                                                   \
-	i80286_check_permission(cpustate, cpustate->ea_seg, cpustate->ea + 2 - cpustate->base[cpustate->ea_seg], I80286_WORD, I80286_READ), \
-	ReadWord(cpustate->ea+2)                                                                                                            \
+#define GetnextRMWord                                                                                        \
+	(                                                                                                        \
+	i80286_check_permission(cpustate, cpustate->ea_seg, (UINT16)(cpustate->eo+2), I80286_WORD, I80286_READ), \
+	ReadWord(cpustate->ea-cpustate->eo+(UINT16)(cpustate->eo+2))                                             \
 	)
 
 #define GetRMWordOffset(offs)                                                                                       \

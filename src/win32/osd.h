@@ -52,29 +52,6 @@
 #include "../common.h"
 #include "../config.h"
 
-#if defined(USE_ZLIB) && !defined(USE_VCPKG)				// zlib not installed by vcpkg
-	// relative path from *.vcproj/*.vcxproj, not from this directory :-(
-	#ifdef _M_AMD64
-		// these zlibstat.lib were built with VC++2017 (thanks Marukun)
-		#ifdef _DEBUG
-			#pragma comment(lib, "../src/zlib-1.2.11/debug/x64/zlibstat.lib")
-		#else
-			#pragma comment(lib, "../src/zlib-1.2.11/release/x64/zlibstat.lib")
-		#endif
-	#else
-		// these zlibstat.lib were built with VC++2008
-		#ifdef _DEBUG
-			#pragma comment(lib, "../src/zlib-1.2.11/debug/zlibstat.lib")
-		#else
-			#pragma comment(lib, "../src/zlib-1.2.11/release/zlibstat.lib")
-		#endif
-		// for vsnprintf() and snprintf() in zlibstat.lib
-		#if defined(_MSC_VER) && (_MSC_VER >= 1900)
-			#pragma comment(lib, "legacy_stdio_definitions.lib")
-		#endif
-	#endif
-#endif
-
 #pragma comment(lib, "wsock32.lib")
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "msimg32.lib")

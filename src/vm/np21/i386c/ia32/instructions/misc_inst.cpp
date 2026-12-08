@@ -36,9 +36,6 @@
 #include "sse2/sse2.h"
 #endif
 
-#ifdef SUPPORT_IA32_HAXM
-#include "bios/bios.h"
-#endif
 void
 LEA_GwM(void)
 {
@@ -76,10 +73,7 @@ LEA_GdM(void)
 void
 _NOP(void)
 {
-#if defined(SUPPORT_IA32_HAXM) && defined(USE_CUSTOM_HOOKINST)
-	if(bioshookinfo.hookinst == 0x90)
-#endif
-	//ia32_bioscall();
+
 }
 
 void
@@ -277,22 +271,18 @@ _3byte_38ESC(void)
 #ifdef USE_SSSE3
 	UINT32 op;
 
-	if(!(i386cpuid.cpu_feature_ecx & CPU_FEATURE_ECX_SSSE3)){
+	GET_MODRM_PCBYTE(op);
+	if(insttable_3byte660F38_32[op] && CPU_INST_OP32 == !CPU_STATSAVE.cpu_inst_default.op_32){
+		(*insttable_3byte660F38_32[op])();
+		return;
+	}else if(insttable_3byteF20F38_32[op] && CPU_INST_REPUSE == 0xf2){
+		(*insttable_3byteF20F38_32[op])();
+		return;
+	}else if(insttable_2byte0F38_32[op]){
+		(*insttable_2byte0F38_32[op])();
+		return;
+	}else{
 		EXCEPTION(UD_EXCEPTION, 0);
-	} else {
-		GET_MODRM_PCBYTE(op);
-		if(insttable_3byte660F38_32[op] && CPU_INST_OP32 == !CPU_STATSAVE.cpu_inst_default.op_32){
-			(*insttable_3byte660F38_32[op])();
-			return;
-		}else if(insttable_3byteF20F38_32[op] && CPU_INST_REPUSE == 0xf2){
-			(*insttable_3byteF20F38_32[op])();
-			return;
-		}else if(insttable_2byte0F38_32[op]){
-			(*insttable_2byte0F38_32[op])();
-			return;
-		}else{
-			EXCEPTION(UD_EXCEPTION, 0);
-		}
 	}
 #else
 	EXCEPTION(UD_EXCEPTION, 0);
@@ -305,22 +295,18 @@ _3byte_38ESC_16(void)
 #ifdef USE_SSSE3
 	UINT32 op;
 
-	if(!(i386cpuid.cpu_feature_ecx & CPU_FEATURE_ECX_SSSE3)){
+	GET_MODRM_PCBYTE(op);
+	if(insttable_3byte660F38_32[op] && CPU_INST_OP32 == !CPU_STATSAVE.cpu_inst_default.op_32){
+		(*insttable_3byte660F38_32[op])();
+		return;
+	}else if(insttable_3byteF20F38_16[op] && CPU_INST_REPUSE == 0xf2){
+		(*insttable_3byteF20F38_16[op])();
+		return;
+	}else if(insttable_2byte0F38_32[op]){
+		(*insttable_2byte0F38_32[op])();
+		return;
+	}else{
 		EXCEPTION(UD_EXCEPTION, 0);
-	} else {
-		GET_MODRM_PCBYTE(op);
-		if(insttable_3byte660F38_32[op] && CPU_INST_OP32 == !CPU_STATSAVE.cpu_inst_default.op_32){
-			(*insttable_3byte660F38_32[op])();
-			return;
-		}else if(insttable_3byteF20F38_16[op] && CPU_INST_REPUSE == 0xf2){
-			(*insttable_3byteF20F38_16[op])();
-			return;
-		}else if(insttable_2byte0F38_32[op]){
-			(*insttable_2byte0F38_32[op])();
-			return;
-		}else{
-			EXCEPTION(UD_EXCEPTION, 0);
-		}
 	}
 #else
 	EXCEPTION(UD_EXCEPTION, 0);
@@ -333,19 +319,15 @@ _3byte_3AESC(void)
 #ifdef USE_SSSE3
 	UINT32 op;
 
-	if(!(i386cpuid.cpu_feature_ecx & CPU_FEATURE_ECX_SSSE3)){
+	GET_MODRM_PCBYTE(op);
+	if(insttable_3byte660F3A_32[op] && CPU_INST_OP32 == !CPU_STATSAVE.cpu_inst_default.op_32){
+		(*insttable_3byte660F3A_32[op])();
+		return;
+	}else if(insttable_2byte0F3A_32[op]){
+		(*insttable_2byte0F3A_32[op])();
+		return;
+	}else{
 		EXCEPTION(UD_EXCEPTION, 0);
-	} else {
-		GET_MODRM_PCBYTE(op);
-		if(insttable_3byte660F3A_32[op] && CPU_INST_OP32 == !CPU_STATSAVE.cpu_inst_default.op_32){
-			(*insttable_3byte660F3A_32[op])();
-			return;
-		}else if(insttable_2byte0F3A_32[op]){
-			(*insttable_2byte0F3A_32[op])();
-			return;
-		}else{
-			EXCEPTION(UD_EXCEPTION, 0);
-		}
 	}
 #else
 	EXCEPTION(UD_EXCEPTION, 0);

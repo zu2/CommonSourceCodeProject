@@ -214,7 +214,7 @@ static void (*const PREFIX186(_instruction)[256])(i8086_state *cpustate) =
 		PREFIX186(_rotshft_wcl),       /* 0xd3 */
 		PREFIX86(_aam),               /* 0xd4 */
 		PREFIX86(_aad),               /* 0xd5 */
-		PREFIX86(_invalid),
+		PREFIX86(_salc),              /* 0xd6 */
 		PREFIX86(_xlat),              /* 0xd7 */
 		PREFIX86(_escape),            /* 0xd8 */
 		PREFIX86(_escape),            /* 0xd9 */
@@ -477,7 +477,7 @@ static void (*const PREFIX186(_instruction)[256])(i8086_state *cpustate) =
 			case 0xd3:    PREFIX186(_rotshft_wcl)(cpustate); break;\
 	case 0xd4:    PREFIX86(_aam)(cpustate); break;\
 	case 0xd5:    PREFIX86(_aad)(cpustate); break;\
-	case 0xd6:    PREFIX86(_invalid)(cpustate); break;\
+	case 0xd6:    PREFIX86(_salc)(cpustate); break;\
 	case 0xd7:    PREFIX86(_xlat)(cpustate); break;\
 	case 0xd8:    PREFIX86(_escape)(cpustate); break;\
 	case 0xd9:    PREFIX86(_escape)(cpustate); break;\

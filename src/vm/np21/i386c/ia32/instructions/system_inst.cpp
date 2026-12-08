@@ -73,13 +73,13 @@ SGDT_Ms(UINT32 op)
 		CPU_WORKCLOCK(11);
 		limit = CPU_GDTR_LIMIT;
 		base = CPU_GDTR_BASE;
-		// Win32s requires all 32 bits to be stored here, despite various Intel docs
-		// claiming that the upper 8 bits are either zeroed or undefined in 16-bit mode
-#if 0
-		if (!CPU_INST_OP32) {
-			base &= 0x00ffffff;
-		}
-#endif
+
+		// SGDTÇ≈ÇÕi386à»ç~èÌéû32bitÇ≈StoreÇ≥ÇÍÇÈÇÁÇµÇ¢ÅB
+		// êVÇµÇﬂÇÃIntel SDMÇÃã[éóÉRÅ[ÉhÇ≈ÇÕÇªÇÃÇÊÇ§Ç…èëÇ©ÇÍÇƒÇ¢ÇÈ
+		//if (!CPU_INST_OP32) {
+		//	base &= 0x00ffffff;
+		//}
+
 		madr = calc_ea_dst(op);
 		cpu_vmemorywrite_w(CPU_INST_SEGREG_INDEX, madr, limit);
 		cpu_vmemorywrite_d(CPU_INST_SEGREG_INDEX, madr + 2, base);
@@ -328,6 +328,7 @@ MOV_CdRd(void)
 			}
 
 			CPU_STAT_WP = (CPU_CR0 & CPU_CR0_WP) ? 0x10 : 0;
+			tlb_update_access_flags();
 			break;
 
 		case 2: /* CR2 */
@@ -379,9 +380,9 @@ MOV_CdRd(void)
 				if (src & 0xfffff800) {
 					EXCEPTION(GP_EXCEPTION, 0);
 				}
-				if ((src & ~reg) != CPU_CR4_DE) { // XXX: debug extentionÇÕåxçêÇµÇ»Ç¢
-					ia32_warning("MOV_CdRd: CR4 <- 0x%08x", src);
-				}
+				//if ((src & ~reg) != CPU_CR4_DE) { // XXX: debug extentionÇÕåxçêÇµÇ»Ç¢
+				//	ia32_warning("MOV_CdRd: CR4 <- 0x%08x", src);
+				//}
 			}
 
 			reg = CPU_CR4;
@@ -1141,7 +1142,6 @@ WRMSR(void)
 void
 RDTSC(void)
 {
-//#if defined(SUPPORT_IA32_HAXM)&&defined(_WIN32)
 #if 0
 	LARGE_INTEGER li = {0};
 	LARGE_INTEGER qpf;
