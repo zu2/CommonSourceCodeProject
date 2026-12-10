@@ -669,7 +669,7 @@ void MC6800::release()
 
 void MC6800::reset()
 {
-	CC = 0xc0;
+	set_cc(0);
 	SEI; /* IRQ disabled */
 	PCD = RM16(0xfffe);
 //	S = X = D = EA = 0;
@@ -1222,7 +1222,7 @@ void MC6800::enter_interrupt(uint16_t irq_vector)
 		PUSHWORD(pX);
 		PUSHBYTE(A);
 		PUSHBYTE(B);
-		PUSHBYTE(CC);
+		PUSHBYTE(get_cc());
 #ifdef USE_DEBUGGER
 		total_icount += 12;
 #endif
@@ -1735,7 +1735,7 @@ void MC6800::asld()
 /* $06 TAP inherent ##### */
 void MC6800::tap()
 {
-	CC=A;
+	set_cc(A);
 
 	// TAP temporarily sets the I flag and blocks IRQ until the next opcode
 	// (if the next opcode is TAP, IRQ is blocked again)
@@ -1745,7 +1745,7 @@ void MC6800::tap()
 /* $07 TPA inherent ----- */
 void MC6800::tpa()
 {
-    A = CC|0xC0;
+	A = get_cc();
 }
 
 /* $08 INX inherent --*-- */
@@ -2080,7 +2080,9 @@ void MC6800::abx()
 /* $3b RTI inherent ##### */
 void MC6800::rti()
 {
-	PULLBYTE(CC);
+	uint8_t stacked_cc;
+	PULLBYTE(stacked_cc);
+	set_cc(stacked_cc);
 	PULLBYTE(B);
 	PULLBYTE(A);
 	PULLWORD(pX);
@@ -2113,7 +2115,7 @@ void MC6800::wai()
 	PUSHWORD(pX);
 	PUSHBYTE(A);
 	PUSHBYTE(B);
-	PUSHBYTE(CC);
+	PUSHBYTE(get_cc());
 }
 
 /* $3f SWI absolute indirect ----- */
@@ -2123,7 +2125,7 @@ void MC6800::swi()
 	PUSHWORD(pX);
 	PUSHBYTE(A);
 	PUSHBYTE(B);
-	PUSHBYTE(CC);
+	PUSHBYTE(get_cc());
 	SEI;
 	PCD = RM16(0xfffa);
 }
@@ -4050,7 +4052,11 @@ bool MC6800::process_state(FILEIO* state_fio, bool loading)
 	state_fio->StateValue(ix.d);
 	state_fio->StateValue(acc_d.d);
 	state_fio->StateValue(ea.d);
-	state_fio->StateValue(cc);
+	uint8_t saved_cc = get_cc();
+	state_fio->StateValue(saved_cc);
+	if(loading) {
+		set_cc(saved_cc);
+	}
 	state_fio->StateValue(wai_state);
 	state_fio->StateValue(int_state);
 #ifdef USE_DEBUGGER

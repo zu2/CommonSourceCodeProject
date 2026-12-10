@@ -49,6 +49,8 @@ private:
 	pair32_t ea;
 	
 	uint8_t cc;
+	void set_cc(uint8_t value) { cc = value | 0xc0; }
+	uint8_t get_cc() const { return cc; }
 	int wai_state;
 	int int_state;
 	
