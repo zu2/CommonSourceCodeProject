@@ -1,0 +1,3 @@
+src/**/*.c   text eol=lf
+src/**/*.cpp text eol=lf
+src/**/*.h   text eol=lf
